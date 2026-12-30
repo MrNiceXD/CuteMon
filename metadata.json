@@ -1,0 +1,6 @@
+{
+  "name": "PokéRealm Isométrico",
+  "description": "MMORPG 2D isométrico de Pokémon com mecânicas oficiais da Game Freak, combate automático, IVs aleatórios, Piedade (False Swipe), captura configurável e Box do PC.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

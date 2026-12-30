@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-display: var(--font-display), "Bricolage Grotesque", sans-serif;
+  --font-sans: var(--font-sans), "Plus Jakarta Sans", sans-serif;
+  --font-mono: var(--font-mono), "JetBrains Mono", monospace;
+}
+
+@layer base {
+  html,
+  body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #1b2820;
+    color: #f6f1e3;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.game-panel {
+  background-color: rgba(21, 31, 25, 0.9);
+  border: 1px solid rgba(219, 198, 149, 0.28);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+}
+
+.game-panel-soft {
+  background-color: rgba(28, 41, 33, 0.92);
+  border: 1px solid rgba(219, 198, 149, 0.2);
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 3px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(219, 198, 149, 0.3);
+  border-radius: 3px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(219, 198, 149, 0.48);
+}
