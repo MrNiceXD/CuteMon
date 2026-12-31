@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { Check, Lock, Store, X } from 'lucide-react';
+import { Check, Lock, Sparkles, Star, Store, X } from 'lucide-react';
 import { SPECIES_BY_SLUG, TYPE_LABELS_PT } from '@/lib/game/data';
 import { calculateCatchProbability } from '@/lib/game/mechanics';
 import { getRouteDiscoveryEncounters } from '@/lib/game/simulation';
@@ -11,8 +11,8 @@ import {
   BALL_LABELS,
   BallConfig,
   BallType,
-  PIEDADE_COST,
   RouteEncounterDef,
+  SpeciesBallRule,
 } from '@/lib/game/types';
 import { BallSprite, PokeGoldIcon, PokemonSprite } from './SpriteIcon';
 
@@ -26,6 +26,7 @@ interface BallConfigModalProps {
   bagBalls: Record<BallType, number>;
   pokegold: number;
   piedadeActive: boolean;
+  hasFalseSwipeInParty: boolean;
   onSave: (next: BallConfig) => void;
   onTogglePiedade: () => void;
   onOpenPokeMart: () => void;
@@ -33,12 +34,17 @@ interface BallConfigModalProps {
 }
 
 const BALL_ORDER: BallType[] = ['pokeball', 'greatball', 'ultraball'];
-const THRESHOLDS = [
-  { value: 100, label: 'Qualquer HP' },
-  { value: 50, label: '≤ 50% HP' },
-  { value: 35, label: '≤ 35% HP' },
-  { value: 1, label: 'Apenas 1 HP' },
-];
+const ALL_STARS = [0, 1, 2, 3, 4, 5];
+
+function normalizeRule(existing?: SpeciesBallRule): SpeciesBallRule {
+  return {
+    autoCatch: existing?.autoCatch ?? false,
+    ball: existing?.ball ?? 'pokeball',
+    allowedStars: existing?.allowedStars ? [...existing.allowedStars] : [...ALL_STARS],
+    alwaysCatchShiny: existing?.alwaysCatchShiny ?? true,
+    onlyShiny: existing?.onlyShiny ?? false,
+  };
+}
 
 export function BallConfigModal({
   config,
@@ -50,6 +56,7 @@ export function BallConfigModal({
   bagBalls,
   pokegold,
   piedadeActive,
+  hasFalseSwipeInParty,
   onSave,
   onTogglePiedade,
   onOpenPokeMart,
@@ -58,35 +65,60 @@ export function BallConfigModal({
   const encounters = getRouteDiscoveryEncounters(routeEncounters, seenSpecies, caughtSpecies);
   const routeSlugs = encounters.map((e) => e.slug);
 
-  const [draft, setDraft] = useState<BallConfig>(() => ({
-    fallbackBall: config.fallbackBall,
-    rules: {
-      ...config.rules,
-      ...Object.fromEntries(
-        routeSlugs.map((slug) => [
-          slug,
-          config.rules[slug]
-            ? { ...config.rules[slug] }
-            : { speciesSlug: slug, autoCatch: false, ball: 'pokeball' as BallType, maxHpPercent: 100 },
-        ])
-      ),
-    },
-  }));
+  const [draft, setDraft] = useState<BallConfig>(() => {
+    const normalizedRules: Record<string, SpeciesBallRule> = {};
+    for (const [slug, rule] of Object.entries(config.rules)) {
+      normalizedRules[slug] = normalizeRule(rule);
+    }
+    for (const slug of routeSlugs) {
+      normalizedRules[slug] = normalizeRule(config.rules[slug]);
+    }
+    return {
+      fallbackBall: config.fallbackBall,
+      rules: normalizedRules,
+    };
+  });
 
   const updateRule = (
     slug: string,
-    patch: Partial<{ autoCatch: boolean; ball: BallType; maxHpPercent: number }>
+    patch: Partial<{
+      autoCatch: boolean;
+      ball: BallType;
+      allowedStars: number[];
+      alwaysCatchShiny: boolean;
+      onlyShiny: boolean;
+    }>
   ) => {
     setDraft((prev) => ({
       ...prev,
       rules: {
         ...prev.rules,
         [slug]: {
-          ...prev.rules[slug],
+          ...normalizeRule(prev.rules[slug]),
           ...patch,
         },
       },
     }));
+  };
+
+  const toggleStar = (slug: string, star: number) => {
+    setDraft((prev) => {
+      const current = normalizeRule(prev.rules[slug]);
+      const curStars = current.allowedStars ?? ALL_STARS;
+      const nextStars = curStars.includes(star)
+        ? curStars.filter((s) => s !== star)
+        : [...curStars, star].sort((a, b) => a - b);
+      return {
+        ...prev,
+        rules: {
+          ...prev.rules,
+          [slug]: {
+            ...current,
+            allowedStars: nextStars,
+          },
+        },
+      };
+    });
   };
 
   const handleSave = () => {
@@ -160,14 +192,17 @@ export function BallConfigModal({
               </button>
               <button
                 type="button"
+                disabled={!hasFalseSwipeInParty}
                 onClick={onTogglePiedade}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors border ${
-                  piedadeActive
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors border disabled:opacity-45 disabled:cursor-not-allowed ${
+                  piedadeActive && hasFalseSwipeInParty
                     ? 'bg-[#eab308]/25 border-[#eab308] text-[#fef08a]'
                     : 'bg-white/5 border-white/15 text-[#c8d1c2] hover:bg-white/10'
                 }`}
               >
-                Piedade: {piedadeActive ? 'ATIVA' : 'OFF'} · {PIEDADE_COST}₽
+                {hasFalseSwipeInParty
+                  ? `False Swipe: ${piedadeActive ? 'ATIVO' : 'OFF'} · Grátis`
+                  : 'False Swipe: Bloqueado'}
               </button>
             </div>
           </div>
@@ -317,31 +352,91 @@ export function BallConfigModal({
                     </div>
                   </div>
 
-                  {/* HP Threshold row when autoCatch enabled */}
-                  {rule.autoCatch && (
-                    <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs text-[#b9c5b2]">Arremessar quando o HP estiver:</span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {THRESHOLDS.map((th) => {
-                          const active = rule.maxHpPercent === th.value;
-                          return (
+                  {/* Star Rank (0★-5★) & Shiny filters when autoCatch enabled */}
+                  {rule.autoCatch && (() => {
+                    const allowedStars = rule.allowedStars ?? ALL_STARS;
+                    const alwaysShiny = rule.alwaysCatchShiny !== false;
+                    const onlyShiny = Boolean(rule.onlyShiny);
+                    return (
+                      <div className="mt-3 pt-3 border-t border-white/10 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs text-[#b9c5b2] flex items-center gap-1.5">
+                            <Star className="w-3.5 h-3.5 text-[#facc15]" />
+                            Capturar por Estrelas de IV:
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {ALL_STARS.map((star) => {
+                              const active = allowedStars.includes(star);
+                              return (
+                                <button
+                                  key={star}
+                                  type="button"
+                                  data-testid={`ball-star-${slug}-${star}`}
+                                  disabled={onlyShiny}
+                                  aria-pressed={active && !onlyShiny}
+                                  onClick={() => toggleStar(slug, star)}
+                                  className={`px-2.5 py-1 rounded-md text-[11px] font-mono font-bold whitespace-nowrap transition-colors border disabled:opacity-35 disabled:cursor-not-allowed ${
+                                    active && !onlyShiny
+                                      ? 'bg-[#eab308]/25 border-[#eab308] text-[#fef08a]'
+                                      : 'bg-black/30 border-white/10 text-[#9fb09a] hover:bg-white/10'
+                                  }`}
+                                >
+                                  {star}★
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] text-[#9fb09a]">
+                            {onlyShiny
+                              ? 'Capturando exclusivamente Pokémon Shiny desta espécie.'
+                              : 'Filtros Shiny:'}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <button
-                              key={th.value}
                               type="button"
-                              onClick={() => updateRule(slug, { maxHpPercent: th.value })}
-                              className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap transition-colors ${
-                                active
-                                  ? 'bg-[#4ade80] text-[#112016]'
-                                  : 'bg-black/30 text-[#c8d1c2] hover:bg-white/10'
+                              data-testid={`ball-always-shiny-${slug}`}
+                              disabled={onlyShiny}
+                              aria-pressed={alwaysShiny || onlyShiny}
+                              onClick={() =>
+                                updateRule(slug, { alwaysCatchShiny: !alwaysShiny })
+                              }
+                              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 border transition-colors disabled:opacity-75 ${
+                                alwaysShiny || onlyShiny
+                                  ? 'bg-[#4ade80]/20 border-[#4ade80]/60 text-[#86efac]'
+                                  : 'bg-black/30 border-white/10 text-[#c8d1c2] hover:bg-white/10'
                               }`}
                             >
-                              {th.label}
+                              <Sparkles className="w-3 h-3" />
+                              Sempre capturar Shiny
                             </button>
-                          );
-                        })}
+
+                            <button
+                              type="button"
+                              data-testid={`ball-only-shiny-${slug}`}
+                              aria-pressed={onlyShiny}
+                              onClick={() =>
+                                updateRule(slug, {
+                                  onlyShiny: !onlyShiny,
+                                  alwaysCatchShiny: !onlyShiny ? true : alwaysShiny,
+                                })
+                              }
+                              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 border transition-colors ${
+                                onlyShiny
+                                  ? 'bg-[#f59e0b]/25 border-[#facc15] text-[#fef08a]'
+                                  : 'bg-black/30 border-white/10 text-[#c8d1c2] hover:bg-white/10'
+                              }`}
+                            >
+                              <Sparkles className="w-3 h-3" />
+                              Somente Shiny
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </div>
               );
             })}

@@ -4,8 +4,10 @@ import { getEvolutionChain, MOVES, SPECIES_BY_SLUG, SPECIES_LIST, STARTERS } fro
 import {
   applyAbilityCapsule,
   applyAbilityPatch,
+  getOverworldAbilityEffects,
   getSpeciesAbilityPool,
 } from './abilities';
+import { evaluateAllQuests, getClaimableQuestCount, PROF_QUESTS } from './quests';
 import {
   applyEvYield,
   calculateCatchProbability,
@@ -30,6 +32,7 @@ import {
   checkAndApplyEvolution,
   createDefaultAbilityItems,
   createDefaultPiedadeConfig,
+  createInitialSaveState,
   createPokemonInstance,
   evolvePokemonWithStone,
   findFirstHealthyPartyIndex,
@@ -38,9 +41,13 @@ import {
   healEntireParty,
   movePartyToPc,
   movePcToParty,
+  partyHasFalseSwipe,
+  resolveAutoReturnRouteId,
   rollPokegoldDrop,
   rollWildLevel,
   setPartyLeader,
+  shouldAutoCatchWild,
+  shouldAutoReturnFromPokeCenter,
   shouldUsePiedadeForTarget,
   updatePokemonActiveMoves,
 } from './simulation';
@@ -57,27 +64,38 @@ import {
   executePlayerSwitchTurn,
 } from './battle';
 import {
+  ALL_SINNOH_GYMS,
   buildNextGymTeam,
+  getBadgeGroupsForRegions,
   getEncounterRoutesForSpecies,
   getGymById,
   getGymRematchStatus,
+  getMapNodeUnlockHint,
+  getNextRecommendedMapNodeId,
   getRouteById,
   getRouteProgress,
+  getTotalGymPoints,
   isGymUnlocked,
   isRouteChallengeComplete,
   POKEMON_CENTER_ROUTE,
   POKEMON_CENTER_ROUTE_ID,
   REGION_BADGE_GROUPS,
+  SINNOH_CHAMPION,
   SINNOH_GYMS,
   SINNOH_MAP_NODES,
   SINNOH_ROUTES,
+  STARTER_SANCTUARY_ROUTE_ID,
 } from './routes';
 import {
   BATTLE_ITEMS,
   canPokemonLearnTm,
   createInitialBagBalls,
   createInitialBagItems,
+  DEFAULT_SHOP_TMS,
   EVOLUTION_STONE_DROP_CHANCE,
+  EVOLUTION_STONES,
+  getTmMoveDetails,
+  getTmsForGymType,
   rollEvolutionStoneDrop,
   rollRandomTmForGymType,
   teachTmMoveToPokemon,
@@ -89,6 +107,7 @@ import {
   MAP_SIZE,
   MAX_PARTY_SIZE,
   PIEDADE_COST,
+  TM_SHOP_PRICE,
   WILD_MAX_LEVEL,
   WILD_MIN_LEVEL,
 } from './types';
@@ -254,7 +273,13 @@ test('IV randomization stays in 0..31 and EV caps enforce 252/510', () => {
   assert.equal(cappedTotal.spe, 2);
 });
 
-test('Piedade (False Swipe) clamps wild HP at 1 and costs 50 PokéGold', () => {
+test('False Swipe clamps wild HP at 1 for free (0 PokéGold), gates on party move, and is sold at Poké Mart for 1000 p$', () => {
+  assert.equal(PIEDADE_COST, 0);
+  assert.ok(DEFAULT_SHOP_TMS.includes('tm54_false_swipe'));
+  assert.equal(TM_SHOP_PRICE, 1000);
+  assert.ok(TM_BY_ID.tm54_false_swipe);
+  assert.equal(MOVES.false_swipe.power, 40);
+
   const saved = applyDamageWithPiedade({
     currentHp: 12,
     damage: 30,
@@ -263,18 +288,20 @@ test('Piedade (False Swipe) clamps wild HP at 1 and costs 50 PokéGold', () => {
   });
   assert.equal(saved.newHp, 1);
   assert.equal(saved.piedadeTriggered, true);
-  assert.equal(saved.newPokegold, 100 - PIEDADE_COST);
+  assert.equal(saved.insufficientFunds, false);
+  assert.equal(saved.newPokegold, 100);
 
-  const broke = applyDamageWithPiedade({
+  // Works even at 0 PokéGold since False Swipe has no cost
+  const freeAtZeroGold = applyDamageWithPiedade({
     currentHp: 12,
     damage: 30,
     piedadeActive: true,
-    pokegold: 25,
+    pokegold: 0,
   });
-  assert.equal(broke.newHp, 0);
-  assert.equal(broke.piedadeTriggered, false);
-  assert.equal(broke.insufficientFunds, true);
-  assert.equal(broke.newPokegold, 25);
+  assert.equal(freeAtZeroGold.newHp, 1);
+  assert.equal(freeAtZeroGold.piedadeTriggered, true);
+  assert.equal(freeAtZeroGold.insufficientFunds, false);
+  assert.equal(freeAtZeroGold.newPokegold, 0);
 
   const normal = applyDamageWithPiedade({
     currentHp: 12,
@@ -284,6 +311,22 @@ test('Piedade (False Swipe) clamps wild HP at 1 and costs 50 PokéGold', () => {
   });
   assert.equal(normal.newHp, 0);
   assert.equal(normal.newPokegold, 100);
+
+  // partyHasFalseSwipe requires at least one party Pokémon knowing false_swipe
+  const chimchar = createPokemonInstance({
+    species: SPECIES_BY_SLUG.chimchar,
+    level: 10,
+    rng: () => 0.5,
+  });
+  assert.equal(partyHasFalseSwipe([chimchar]), false);
+  const taught = teachTmMoveToPokemon(chimchar, 'tm54_false_swipe', 0);
+  assert.equal(taught.ok, true);
+  assert.equal(partyHasFalseSwipe([taught.updated]), true);
+
+  // Initial save unlocks TM54 False Swipe in Poké Mart and defaults autoReturnFromCenter to true
+  const initialSave = createInitialSaveState('chimchar');
+  assert.ok(initialSave.unlockedShopTms.includes('tm54_false_swipe'));
+  assert.equal(initialSave.autoReturnFromCenter, true);
 });
 
 test('wild spawns, 10% PokéGold drop roll, and EXP level-up work properly', () => {
@@ -363,8 +406,8 @@ test('50x50 isometric world map has walkable spawn and invertible projection', (
   assert.ok(Math.abs(back.gy - 29.25) < 0.0001);
 });
 
-test('full Pokédex has 138 valid species, complete starter evolution chains, and English move names', () => {
-  assert.equal(SPECIES_LIST.length, 138);
+test('full Pokédex has 197 valid species, complete starter evolution chains, and English move names', () => {
+  assert.equal(SPECIES_LIST.length, 197);
 
   // Every starter has a 3-stage evolution chain
   for (const starter of STARTERS) {
@@ -527,9 +570,11 @@ test('Pokédex progressive discovery gates unseen, seen, and caught entries with
   assert.deepEqual(filterGrass.map((s) => s.slug), ['bulbasaur']);
 });
 
-test('Sinnoh progression has 8 routes (including Floaroma Town and Valley Windworks) and 2 official Gyms', () => {
-  assert.equal(SINNOH_ROUTES.length, 8);
-  assert.equal(SINNOH_GYMS.length, 2);
+test('Sinnoh progression has 22 routes across 8 Gyms + Champion Cynthia + Starter Sanctuary', () => {
+  assert.equal(SINNOH_ROUTES.length, 22);
+  assert.equal(SINNOH_GYMS.length, 8);
+  assert.equal(ALL_SINNOH_GYMS.length, 9);
+  assert.equal(SINNOH_MAP_NODES.length, 32);
 
   const routeIds = SINNOH_ROUTES.map((r) => r.id);
   assert.ok(routeIds.includes('sinnoh_route_201'));
@@ -537,6 +582,12 @@ test('Sinnoh progression has 8 routes (including Floaroma Town and Valley Windwo
   assert.ok(routeIds.includes('sinnoh_floaroma_town'));
   assert.ok(routeIds.includes('sinnoh_valley_windworks'));
   assert.ok(routeIds.includes('sinnoh_eterna_forest'));
+  assert.ok(routeIds.includes('sinnoh_route_206'));
+  assert.ok(routeIds.includes('sinnoh_great_marsh'));
+  assert.ok(routeIds.includes('sinnoh_lost_tower'));
+  assert.ok(routeIds.includes('sinnoh_iron_island'));
+  assert.ok(routeIds.includes('sinnoh_lake_acuity'));
+  assert.ok(routeIds.includes('sinnoh_route_222'));
 
   // All route encounters and trainers reference valid species & moves
   for (const route of SINNOH_ROUTES) {
@@ -592,22 +643,42 @@ test('route challenge completion gates next route and Gym unlocks properly', () 
   assert.equal(isGymUnlocked(roarkGym, completeProgress), true);
 });
 
-test('Gym TMs & HMs roll randomly across generations matching Gym elemental type and enforce compatibility', () => {
+test('Gym TMs & HMs strictly match Gym elemental type (HM04 Strength only in Normal Gyms) and enforce compatibility', () => {
+  // Rock Gym pool MUST NOT contain Normal/Fighting HMs such as HM04 Strength or HM06 Rock Smash
+  const rockPool = getTmsForGymType('rock');
+  assert.ok(rockPool.length >= 5);
+  assert.ok(rockPool.every((tm) => tm.type === 'rock'));
+  assert.equal(rockPool.some((tm) => tm.id === 'hm04_strength'), false);
+  assert.equal(rockPool.some((tm) => tm.id === 'hm06_rock_smash'), false);
+
+  // Normal Gym pool includes Normal-type HMs (Strength, Cut, Rock Climb)
+  const normalPool = getTmsForGymType('normal');
+  assert.ok(normalPool.every((tm) => tm.type === 'normal'));
+  assert.equal(normalPool.some((tm) => tm.id === 'hm04_strength'), true);
+  assert.equal(normalPool.some((tm) => tm.id === 'hm01_cut'), true);
+  assert.equal(normalPool.some((tm) => tm.id === 'hm08_rock_climb'), true);
+
+  // Water Gym pool includes Surf & Waterfall; Flying includes Fly & Defog; Fighting includes Rock Smash
+  assert.equal(getTmsForGymType('water').some((tm) => tm.id === 'hm03_surf'), true);
+  assert.equal(getTmsForGymType('flying').some((tm) => tm.id === 'hm02_fly'), true);
+  assert.equal(getTmsForGymType('fighting').some((tm) => tm.id === 'hm06_rock_smash'), true);
+
   const rockTms = new Set<string>();
   const grassTms = new Set<string>();
   for (let i = 0; i < 40; i++) {
     const r = rollRandomTmForGymType('rock', () => (i % 10) / 10);
-    assert.ok(r.type === 'rock' || r.gymRewardTypes?.includes('rock'));
+    assert.equal(r.type, 'rock');
+    assert.notEqual(r.id, 'hm04_strength');
     assert.ok(MOVES[r.moveId]);
     rockTms.add(r.id);
 
     const g = rollRandomTmForGymType('grass', () => (i % 12) / 12);
-    assert.ok(g.type === 'grass' || g.gymRewardTypes?.includes('grass'));
+    assert.equal(g.type, 'grass');
     assert.ok(MOVES[g.moveId]);
     grassTms.add(g.id);
   }
-  assert.ok(rockTms.size >= 5, 'Should roll multiple Rock TMs/HMs across generations');
-  assert.ok(grassTms.size >= 5, 'Should roll multiple Grass TMs/HMs across generations');
+  assert.ok(rockTms.size >= 5, 'Should roll multiple Rock TMs across generations');
+  assert.ok(grassTms.size >= 5, 'Should roll multiple Grass TMs across generations');
 
   // Monferno can learn TM39 Rock Tomb & TM86 Grass Knot (official compatibility)
   const monferno = createPokemonInstance({
@@ -676,10 +747,7 @@ test('official turn-based Gym battle engine supports full team, items, switching
   assert.equal(state.rewardSummary?.pokegold, roarkGym.leader.rewardGold);
   assert.equal(state.rewardSummary?.badgeName, 'Coal Badge');
   assert.equal(state.rewardSummary?.trainerPointsDelta, 1);
-  assert.ok(
-    state.rewardSummary?.tm?.type === 'rock' ||
-      state.rewardSummary?.tm?.gymRewardTypes?.includes('rock')
-  );
+  assert.equal(state.rewardSummary?.tm?.type, 'rock');
   assert.ok(state.seenEnemySlugs.includes('geodude'));
   assert.ok(state.seenEnemySlugs.includes('onix'));
   assert.ok(state.seenEnemySlugs.includes('cranidos'));
@@ -1068,11 +1136,23 @@ test('Centro Pokémon safe-zone map generates cleanly with 0 wild spawns and int
   assert.ok(centerMap.tiles.some((t) => t.prop === 'mart_counter'));
   assert.ok(centerMap.tiles.some((t) => t.prop === 'pc_terminal'));
   assert.ok(centerMap.tiles.some((t) => t.prop === 'bench'));
+  assert.ok(centerMap.tiles.some((t) => t.prop === 'quest_professor'));
   const healTile =
     centerMap.tiles[
       POKECENTER_LANDMARKS.healCounter.y * centerMap.size + POKECENTER_LANDMARKS.healCounter.x
     ];
   assert.equal(healTile.prop, 'heal_counter');
+  const profTile =
+    centerMap.tiles[
+      POKECENTER_LANDMARKS.questProfessor.y * centerMap.size + POKECENTER_LANDMARKS.questProfessor.x
+    ];
+  assert.equal(profTile.prop, 'quest_professor');
+  const profWalkableAdjacent =
+    centerMap.tiles[
+      POKECENTER_LANDMARKS.questProfessor.y * centerMap.size +
+        (POKECENTER_LANDMARKS.questProfessor.x + 1)
+    ];
+  assert.equal(profWalkableAdjacent.walkable, true);
 });
 
 test('official Evolution Stones & Link Stone govern stone/trade evolutions and drop at 0.01% by type', () => {
@@ -1185,8 +1265,8 @@ test('official TM/HM compatibility rejects incompatible learners and includes al
 
 test('Gym Rematch Scaling adds +5 levels, grows to 6 same-type Pokémon, swaps weakest at 6, and rotates at Lv.100', () => {
   const roarkGym = getGymById('gym_oreburgh')!;
-  assert.ok(SINNOH_MAP_NODES.length >= 10);
-  assert.ok(REGION_BADGE_GROUPS.some((g) => g.regionId === 'sinnoh' && g.badges.length === 2));
+  assert.equal(SINNOH_MAP_NODES.length, 32);
+  assert.ok(REGION_BADGE_GROUPS.some((g) => g.regionId === 'sinnoh' && g.badges.length === 9));
 
   // Clear 1: 3 -> 4 Rock Pokémon, all +5 levels
   const team1 = buildNextGymTeam({
@@ -1330,6 +1410,636 @@ test('Abilities, Hidden Abilities, Ability Capsule, Ability Patch, and combat ab
   });
   assert.ok(lowHpGrass.damage > fullHpGrass.damage);
 });
+
+test('Badge Case only lists started regions (no Kanto/Johto placeholders) and sums per-badge points globally', () => {
+  assert.equal(REGION_BADGE_GROUPS.length, 1);
+  assert.equal(REGION_BADGE_GROUPS[0].regionId, 'sinnoh');
+  assert.equal(REGION_BADGE_GROUPS.some((g) => g.regionId === 'kanto' || g.regionId === 'johto'), false);
+
+  const sinnohOnly = getBadgeGroupsForRegions(['sinnoh']);
+  assert.equal(sinnohOnly.length, 1);
+  assert.equal(sinnohOnly[0].badges.length, 9);
+
+  // Per-badge points sum cleanly into global total
+  assert.equal(getTotalGymPoints({}), 0);
+  assert.equal(getTotalGymPoints({ gym_oreburgh: 2, gym_eterna: 3 }), 5);
+  assert.equal(getTotalGymPoints({ gym_oreburgh: -1, gym_eterna: 1 }), 1);
+});
+
+test('Link Stone is renamed to Pedra do Elo and Poké Mart TM price is p$ 1000', () => {
+  assert.equal(EVOLUTION_STONES.link_stone.name, 'Pedra do Elo');
+  assert.equal(TM_SHOP_PRICE, 1000);
+});
+
+test('Locked Sinnoh map nodes return clear unlock requirement hints', () => {
+  const r202Node = SINNOH_MAP_NODES.find((n) => n.id === 'node_r202')!;
+  const hintR202 = getMapNodeUnlockHint({
+    node: r202Node,
+    routeProgress: { sinnoh_route_201: { defeated: 2, caught: 1, trainerDefeated: false } },
+    defeatedGymIds: [],
+  });
+  assert.ok(hintR202);
+  assert.ok(hintR202.title.includes('Rota 202'));
+  assert.equal(hintR202.steps.length, 2);
+  assert.equal(hintR202.steps[0].done, false); // 2/5 defeats
+  assert.equal(hintR202.steps[1].done, false); // Barry pending
+  assert.equal(hintR202.steps.some((s) => s.label.toLowerCase().includes('capturar')), false);
+
+  const r204Node = SINNOH_MAP_NODES.find((n) => n.id === 'node_r204')!;
+  const hintR204 = getMapNodeUnlockHint({
+    node: r204Node,
+    routeProgress: {},
+    defeatedGymIds: [],
+  });
+  assert.ok(hintR204);
+  assert.ok(hintR204.steps.some((s) => s.label.includes('Roark') && s.label.includes('Coal Badge')));
+
+  const oreburghCity = SINNOH_MAP_NODES.find((n) => n.id === 'city_oreburgh')!;
+  const hintOreburgh = getMapNodeUnlockHint({
+    node: oreburghCity,
+    routeProgress: {},
+    defeatedGymIds: [],
+  });
+  assert.ok(hintOreburgh);
+  assert.ok(hintOreburgh.summary.includes('Oreburgh Gate'));
+});
+
+test('Shiny mechanic works across all species with zero IV influence and persists across evolution', () => {
+  // Deterministic RNG stream produces IDENTICAL IVs whether forceShiny is true or false
+  const makeSeqRng = () => {
+    let i = 0;
+    const seq = [0.1, 0.4, 0.7, 0.25, 0.9, 0.55, 0.3, 0.6, 0.8, 0.15];
+    return () => seq[i++ % seq.length];
+  };
+
+  for (const sp of SPECIES_LIST) {
+    const normal = createPokemonInstance({
+      species: sp,
+      level: 10,
+      forceShiny: false,
+      rng: makeSeqRng(),
+    });
+    const shiny = createPokemonInstance({
+      species: sp,
+      level: 10,
+      forceShiny: true,
+      rng: makeSeqRng(),
+    });
+    assert.equal(normal.isShiny, false);
+    assert.equal(shiny.isShiny, true);
+    assert.deepEqual(shiny.ivs, normal.ivs, `Shiny must NOT affect IVs for ${sp.slug}`);
+  }
+
+  // Preserved through stone evolution (Pikachu -> Raichu) and level evolution (Starly -> Staravia)
+  const shinyPikachu = createPokemonInstance({
+    species: SPECIES_BY_SLUG.pikachu,
+    level: 22,
+    forceShiny: true,
+  });
+  const evoRaichu = evolvePokemonWithStone(shinyPikachu, 'thunder_stone');
+  assert.equal(evoRaichu.ok, true);
+  assert.equal(evoRaichu.updated.speciesSlug, 'raichu');
+  assert.equal(evoRaichu.updated.isShiny, true);
+
+  const shinyStarly = createPokemonInstance({
+    species: SPECIES_BY_SLUG.starly,
+    level: 14,
+    forceShiny: true,
+  });
+  const evoStaravia = checkAndApplyEvolution(shinyStarly);
+  assert.ok(evoStaravia?.evolved);
+  assert.equal(evoStaravia.updated.speciesSlug, 'staravia');
+  assert.equal(evoStaravia.updated.isShiny, true);
+});
+
+test('Route unlocking does NOT require capturing wild Pokémon (reserved for quests)', () => {
+  for (const route of SINNOH_ROUTES) {
+    assert.equal(route.challenge.catchWildCount, 0, `${route.id} should not require captures`);
+    const completeWithZeroCatches = isRouteChallengeComplete(route, {
+      defeated: route.challenge.defeatWildCount,
+      caught: 0,
+      trainerDefeated: true,
+    });
+    assert.equal(completeWithZeroCatches, true, `${route.id} must unlock with 0 captures`);
+  }
+});
+
+test('Auto-farm Poké Center auto-return respects both autoBattle and autoReturnFromCenter toggle', () => {
+  assert.equal(
+    shouldAutoReturnFromPokeCenter({
+      autoBattle: true,
+      autoReturnFromCenter: true,
+      currentRouteId: POKEMON_CENTER_ROUTE_ID,
+    }),
+    true
+  );
+  assert.equal(
+    shouldAutoReturnFromPokeCenter({
+      autoBattle: true,
+      autoReturnFromCenter: false,
+      currentRouteId: POKEMON_CENTER_ROUTE_ID,
+    }),
+    false
+  );
+  assert.equal(
+    shouldAutoReturnFromPokeCenter({
+      autoBattle: false,
+      autoReturnFromCenter: true,
+      currentRouteId: POKEMON_CENTER_ROUTE_ID,
+    }),
+    false
+  );
+  assert.equal(
+    shouldAutoReturnFromPokeCenter({
+      autoBattle: true,
+      autoReturnFromCenter: true,
+      currentRouteId: 'sinnoh_route_201',
+    }),
+    false
+  );
+
+  assert.equal(
+    resolveAutoReturnRouteId('sinnoh_route_203', ['sinnoh_route_201', 'sinnoh_route_202', 'sinnoh_route_203']),
+    'sinnoh_route_203'
+  );
+  assert.equal(
+    resolveAutoReturnRouteId(POKEMON_CENTER_ROUTE_ID, ['sinnoh_route_201']),
+    'sinnoh_route_201'
+  );
+  assert.equal(
+    resolveAutoReturnRouteId('sinnoh_route_204', ['sinnoh_route_201', 'sinnoh_route_202']),
+    'sinnoh_route_201'
+  );
+});
+
+test('getTmMoveDetails returns structured damage, accuracy, type, effects, and description for every TM/HM', () => {
+  for (const tm of TM_LIST) {
+    const details = getTmMoveDetails(tm.id);
+    assert.ok(details, `Missing TM move details for ${tm.id}`);
+    assert.ok(details.typeLabel.length > 0);
+    assert.ok(details.powerLabel.length > 0);
+    assert.ok(details.accuracyLabel.length > 0);
+    assert.ok(details.effectsSummary.length > 0);
+    assert.ok(details.description.length > 0);
+  }
+
+  const gigaDrain = getTmMoveDetails('tm19_giga_drain')!;
+  assert.equal(gigaDrain.power, 75);
+  assert.equal(gigaDrain.accuracyLabel, '100%');
+  assert.equal(gigaDrain.typeLabel, 'Grama');
+  assert.ok(gigaDrain.effectsSummary.includes('50%'));
+
+  const thunderbolt = getTmMoveDetails('tm24_thunderbolt')!;
+  assert.equal(thunderbolt.power, 90);
+  assert.ok(thunderbolt.effectsSummary.includes('Paralisia'));
+
+  const defog = getTmMoveDetails('hm05_defog')!;
+  assert.equal(defog.powerLabel, '—');
+  assert.equal(defog.categoryLabel, 'Status');
+});
+
+test('forcePerfectIvs creates 5-star 31/31/31/31/31/31 Pokémon independently of Shiny status', () => {
+  const perfect = createPokemonInstance({
+    species: SPECIES_BY_SLUG.shinx,
+    level: 4,
+    forcePerfectIvs: true,
+    forceShiny: false,
+  });
+  assert.deepEqual(perfect.ivs, { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 });
+  assert.equal(getIvStarRank(perfect.ivs), 5);
+  assert.equal(perfect.isShiny, false);
+});
+
+test('Trainer battle clamps False Swipe to 1 HP and records EvolutionEvent on battle level-up evolution', () => {
+  const trainer = {
+    id: 'test_fs_evo_trainer',
+    kind: 'route_trainer' as const,
+    title: 'Teste',
+    name: 'Lucas',
+    rewardGold: 100,
+    team: [{ speciesSlug: 'starly', level: 2, moves: ['tackle'] }],
+  };
+  const starlyAlly = createPokemonInstance({
+    species: SPECIES_BY_SLUG.starly,
+    level: 13,
+    rng: () => 0.5,
+    uid: 'ally_starly',
+  });
+  // Put ally 1 EXP below Lv.14 (evolution threshold for Starly -> Staravia)
+  starlyAlly.exp = getExpForLevel(SPECIES_BY_SLUG.starly.growthGroup, 14) - 1;
+  starlyAlly.moves = ['false_swipe', 'quick_attack'];
+
+  let battle = createTrainerBattle({
+    def: trainer,
+    playerParty: [starlyAlly],
+    bagItems: createInitialBagItems(),
+    rng: () => 0.5,
+  });
+
+  // False Swipe leaves Lv.2 Starly at 1 HP instead of KOing!
+  battle = executePlayerMoveTurn(battle, 'false_swipe', () => 0.5);
+  assert.equal(battle.enemyTeam[0].currentHp, 1);
+  assert.equal(battle.phase, 'choose_action');
+
+  // Finishing with Quick Attack triggers Lv.14 evolution and records EvolutionEvent
+  battle = executePlayerMoveTurn(battle, 'quick_attack', () => 0.5);
+  assert.equal(battle.phase, 'victory');
+  assert.equal(battle.playerParty[0].speciesSlug, 'staravia');
+  assert.equal(battle.evolutionEvents.length, 1);
+  assert.equal(battle.evolutionEvents[0].oldSlug, 'starly');
+  assert.equal(battle.evolutionEvents[0].newSlug, 'staravia');
+});
+
+test('Full 8-Gym Sinnoh expansion: unlock chain, same-type TM pools, leader teams, abilities, and new biomes', () => {
+  // Verify all 8 official Sinnoh Gyms exist in exact order with valid teams & strictly same-type TM pools
+  const expectedGyms = [
+    ['gym_oreburgh', 'coal_badge', 'rock', 'Roark'],
+    ['gym_eterna', 'forest_badge', 'grass', 'Gardenia'],
+    ['gym_veilstone', 'cobble_badge', 'fighting', 'Maylene'],
+    ['gym_pastoria', 'fen_badge', 'water', 'Crasher Wake'],
+    ['gym_hearthome', 'relic_badge', 'ghost', 'Fantina'],
+    ['gym_canalave', 'mine_badge', 'steel', 'Byron'],
+    ['gym_snowpoint', 'icicle_badge', 'ice', 'Candice'],
+    ['gym_sunyshore', 'beacon_badge', 'electric', 'Volkner'],
+  ] as const;
+
+  assert.equal(SINNOH_GYMS.length, expectedGyms.length);
+
+  for (let i = 0; i < expectedGyms.length; i++) {
+    const [id, badgeId, type, leaderName] = expectedGyms[i];
+    const gym = SINNOH_GYMS[i];
+    assert.equal(gym.id, id);
+    assert.equal(gym.badgeId, badgeId);
+    assert.equal(gym.type, type);
+    assert.equal(gym.leader.name, leaderName);
+    assert.ok(gym.leader.team.length >= 3, `${gym.name} should have at least 3 Pokémon`);
+    for (const member of gym.leader.team) {
+      assert.ok(SPECIES_BY_SLUG[member.speciesSlug], `Gym ${gym.id} missing species ${member.speciesSlug}`);
+      for (const moveId of member.moves ?? []) {
+        assert.ok(MOVES[moveId], `Gym ${gym.id} member ${member.speciesSlug} missing move ${moveId}`);
+      }
+    }
+    const pool = getTmsForGymType(gym.type);
+    assert.ok(pool.length >= 5, `Gym type ${gym.type} must have >= 5 TMs/HMs`);
+    assert.ok(pool.every((tm) => tm.type === gym.type), `Gym type ${gym.type} must only drop matching-type TMs`);
+    // Rematch fees scale smoothly and always require 200 defeats
+    assert.equal(gym.rematchRequirement.defeatTypeCount, 200);
+    assert.ok(gym.rematchRequirement.pokegoldCost > gym.leader.rewardGold);
+  }
+
+  // Verify unbroken 21-route -> 8-Gym progression chain from Route 201 to Sunyshore Gym
+  let cursorRoute = getRouteById('sinnoh_route_201');
+  const visitedRoutes: string[] = [];
+  const reachedGyms: string[] = [];
+  let guard = 0;
+  while (cursorRoute && guard < 30) {
+    visitedRoutes.push(cursorRoute.id);
+    if (cursorRoute.unlocksRouteId) {
+      cursorRoute = getRouteById(cursorRoute.unlocksRouteId);
+    } else if (cursorRoute.unlocksGymId) {
+      const gym = getGymById(cursorRoute.unlocksGymId);
+      assert.ok(gym, `Missing gym ${cursorRoute.unlocksGymId}`);
+      reachedGyms.push(gym.id);
+      if (gym.unlocksRouteId) {
+        cursorRoute = getRouteById(gym.unlocksRouteId);
+      } else {
+        break;
+      }
+    } else {
+      break;
+    }
+    guard++;
+  }
+  assert.equal(visitedRoutes.length, 21, 'All 21 Sinnoh routes should be reachable in sequence');
+  assert.equal(reachedGyms.length, 8, 'All 8 Sinnoh Gyms should be reachable in sequence');
+
+  // Verify all 197 species have valid ability pools and Sinnoh stone/link evolutions work
+  for (const sp of SPECIES_LIST) {
+    const pool = getSpeciesAbilityPool(sp.slug);
+    assert.ok(pool.normal.length >= 1, `Missing normal ability for ${sp.slug}`);
+    assert.ok(pool.hidden.length > 0, `Missing hidden ability for ${sp.slug}`);
+  }
+
+  // Test iconic new Sinnoh evolutions (Gible -> Gabite -> Garchomp, Electabuzz -> Electivire, Sneasel -> Weavile)
+  const gabite = createPokemonInstance({ species: SPECIES_BY_SLUG.gabite, level: 48, rng: () => 0.5 });
+  const garchompEvo = checkAndApplyEvolution(gabite);
+  assert.equal(garchompEvo?.evolved, true);
+  assert.equal(garchompEvo?.updated.speciesSlug, 'garchomp');
+
+  const electabuzz = createPokemonInstance({ species: SPECIES_BY_SLUG.electabuzz, level: 45, rng: () => 0.5 });
+  assert.equal(checkAndApplyEvolution(electabuzz)?.evolved, false);
+  const electivireEvo = evolvePokemonWithStone(electabuzz, 'link_stone');
+  assert.equal(electivireEvo.ok, true);
+  assert.equal(electivireEvo.updated.speciesSlug, 'electivire');
+
+  const sneasel = createPokemonInstance({ species: SPECIES_BY_SLUG.sneasel, level: 40, rng: () => 0.5 });
+  const weavileEvo = evolvePokemonWithStone(sneasel, 'ice_stone');
+  assert.equal(weavileEvo.ok, true);
+  assert.equal(weavileEvo.updated.speciesSlug, 'weavile');
+});
+
+test('Weather System applies official modifiers in turn-based battle AND percentage-only modifiers in overworld auto-combat', () => {
+  // 1. Sun boosts Fire +50%, weakens Water -50%, and prevents Freeze
+  const clearFire = calculateDamage({
+    attackerLevel: 40,
+    attackerTypes: ['fire'],
+    attackerStats: { hp: 100, atk: 80, def: 80, spa: 100, spd: 80, spe: 80 },
+    attackerStatus: 'none',
+    defenderTypes: ['normal'],
+    defenderStats: { hp: 100, atk: 80, def: 80, spa: 80, spd: 80, spe: 80 },
+    move: MOVES.flamethrower,
+    weather: 'none',
+    forceRandomFactor: 1.0,
+    forceCrit: false,
+  });
+  const sunFire = calculateDamage({
+    attackerLevel: 40,
+    attackerTypes: ['fire'],
+    attackerStats: { hp: 100, atk: 80, def: 80, spa: 100, spd: 80, spe: 80 },
+    attackerStatus: 'none',
+    defenderTypes: ['normal'],
+    defenderStats: { hp: 100, atk: 80, def: 80, spa: 80, spd: 80, spe: 80 },
+    move: MOVES.flamethrower,
+    weather: 'sun',
+    forceRandomFactor: 1.0,
+    forceCrit: false,
+  });
+  assert.ok(sunFire.damage >= Math.floor(clearFire.damage * 1.45));
+  assert.equal(canInflictStatus('freeze', ['water'], 'none', undefined, 'sun').ok, false);
+
+  // 2. Rain boosts Water +50% and weakens Fire -50%
+  const rainFire = calculateDamage({
+    attackerLevel: 40,
+    attackerTypes: ['fire'],
+    attackerStats: { hp: 100, atk: 80, def: 80, spa: 100, spd: 80, spe: 80 },
+    attackerStatus: 'none',
+    defenderTypes: ['normal'],
+    defenderStats: { hp: 100, atk: 80, def: 80, spa: 80, spd: 80, spe: 80 },
+    move: MOVES.flamethrower,
+    weather: 'rain',
+    forceRandomFactor: 1.0,
+    forceCrit: false,
+  });
+  assert.ok(rainFire.damage <= Math.ceil(clearFire.damage * 0.55));
+
+  // 3. Sandstorm in overworld auto-combat boosts Defense of Rock & Ground Pokémon by +50%
+  const clearVsGround = calculateDamage({
+    attackerLevel: 40,
+    attackerTypes: ['normal'],
+    attackerStats: { hp: 100, atk: 100, def: 80, spa: 80, spd: 80, spe: 80 },
+    attackerStatus: 'none',
+    defenderTypes: ['ground'],
+    defenderStats: { hp: 100, atk: 80, def: 80, spa: 80, spd: 80, spe: 80 },
+    move: MOVES.strength,
+    weather: 'none',
+    isOverworldAuto: true,
+    forceRandomFactor: 1.0,
+    forceCrit: false,
+  });
+  const sandVsGround = calculateDamage({
+    attackerLevel: 40,
+    attackerTypes: ['normal'],
+    attackerStats: { hp: 100, atk: 100, def: 80, spa: 80, spd: 80, spe: 80 },
+    attackerStatus: 'none',
+    defenderTypes: ['ground'],
+    defenderStats: { hp: 100, atk: 80, def: 80, spa: 80, spd: 80, spe: 80 },
+    move: MOVES.strength,
+    weather: 'sandstorm',
+    isOverworldAuto: true,
+    forceRandomFactor: 1.0,
+    forceCrit: false,
+  });
+  assert.ok(sandVsGround.damage < clearVsGround.damage);
+
+  // 4. Hail/Snow boosts Physical Defense of Ice Pokémon by +50%
+  const clearVsIce = calculateDamage({
+    attackerLevel: 40,
+    attackerTypes: ['normal'],
+    attackerStats: { hp: 100, atk: 100, def: 80, spa: 80, spd: 80, spe: 80 },
+    attackerStatus: 'none',
+    defenderTypes: ['ice'],
+    defenderStats: { hp: 100, atk: 80, def: 80, spa: 80, spd: 80, spe: 80 },
+    move: MOVES.strength,
+    weather: 'none',
+    isOverworldAuto: true,
+    forceRandomFactor: 1.0,
+    forceCrit: false,
+  });
+  const hailVsIce = calculateDamage({
+    attackerLevel: 40,
+    attackerTypes: ['normal'],
+    attackerStats: { hp: 100, atk: 100, def: 80, spa: 80, spd: 80, spe: 80 },
+    attackerStatus: 'none',
+    defenderTypes: ['ice'],
+    defenderStats: { hp: 100, atk: 80, def: 80, spa: 80, spd: 80, spe: 80 },
+    move: MOVES.strength,
+    weather: 'hail',
+    isOverworldAuto: true,
+    forceRandomFactor: 1.0,
+    forceCrit: false,
+  });
+  assert.ok(hailVsIce.damage < clearVsIce.damage);
+});
+
+test('Official Abilities work accurately in-battle and out-of-battle, while Pickup and Harvest stay excluded', () => {
+  // Pure Power doubles physical Attack (tested at Lv. 40 with 100-power Earthquake)
+  const baseEq = calculateDamage({
+    attackerLevel: 40,
+    attackerTypes: ['fighting'],
+    attackerStats: { hp: 100, atk: 80, def: 80, spa: 60, spd: 80, spe: 80 },
+    attackerStatus: 'none',
+    defenderTypes: ['normal'],
+    defenderStats: { hp: 100, atk: 80, def: 80, spa: 80, spd: 80, spe: 80 },
+    move: MOVES.earthquake,
+    forceRandomFactor: 1.0,
+    forceCrit: false,
+  });
+  const purePowerEq = calculateDamage({
+    attackerLevel: 40,
+    attackerTypes: ['fighting'],
+    attackerStats: { hp: 100, atk: 80, def: 80, spa: 60, spd: 80, spe: 80 },
+    attackerStatus: 'none',
+    attackerAbilityId: 'pure_power',
+    defenderTypes: ['normal'],
+    defenderStats: { hp: 100, atk: 80, def: 80, spa: 80, spd: 80, spe: 80 },
+    move: MOVES.earthquake,
+    forceRandomFactor: 1.0,
+    forceCrit: false,
+  });
+  assert.ok(purePowerEq.damage >= Math.floor(baseEq.damage * 1.9));
+
+  // Intimidate lowers opponent Attack by 1 stage on entry in turn-based battle
+  const intimidateLead = createPokemonInstance({
+    species: SPECIES_BY_SLUG.luxray,
+    level: 30,
+    rng: () => 0.5,
+  });
+  intimidateLead.abilityId = 'intimidate';
+  const battle = createTrainerBattle({
+    def: {
+      id: 'test_intimidate',
+      kind: 'route_trainer',
+      title: 'Teste',
+      name: 'Barry',
+      rewardGold: 100,
+      team: [{ speciesSlug: 'starly', level: 10, moves: ['tackle'] }],
+    },
+    playerParty: [intimidateLead],
+    bagItems: createInitialBagItems(),
+    rng: () => 0.5,
+  });
+  assert.equal(battle.enemyStages.atk, -1);
+
+  // Overworld Lead Ability effects: Magnet Pull, Synchronize, Compound Eyes
+  const magnetLead = createPokemonInstance({ species: SPECIES_BY_SLUG.bronzor ?? SPECIES_BY_SLUG.starly, level: 20, rng: () => 0.5 });
+  magnetLead.abilityId = 'magnet_pull';
+  assert.equal(getOverworldAbilityEffects(magnetLead).pullType, 'steel');
+
+  const syncLead = createPokemonInstance({ species: SPECIES_BY_SLUG.abra ?? SPECIES_BY_SLUG.starly, level: 20, rng: () => 0.5 });
+  syncLead.abilityId = 'synchronize';
+  assert.equal(getOverworldAbilityEffects(syncLead).synchronizeNatureId, syncLead.natureId);
+
+  const compLead = createPokemonInstance({ species: SPECIES_BY_SLUG.yanma ?? SPECIES_BY_SLUG.starly, level: 20, rng: () => 0.5 });
+  compLead.abilityId = 'compound_eyes';
+  assert.equal(getOverworldAbilityEffects(compLead).stoneDropMultiplier, 2);
+
+  // Pickup & Harvest MUST remain neutral (excluded for future custom mechanics)
+  const pickupLead = createPokemonInstance({ species: SPECIES_BY_SLUG.pachirisu, level: 20, rng: () => 0.5 });
+  pickupLead.abilityId = 'pickup';
+  const pickupFx = getOverworldAbilityEffects(pickupLead);
+  assert.equal(pickupFx.pullType, null);
+  assert.equal(pickupFx.stoneDropMultiplier, 1);
+  assert.equal(pickupFx.summary, null);
+
+  const harvestLead = createPokemonInstance({ species: SPECIES_BY_SLUG.tropius ?? SPECIES_BY_SLUG.turtwig, level: 20, rng: () => 0.5 });
+  harvestLead.abilityId = 'harvest';
+  const harvestFx = getOverworldAbilityEffects(harvestLead);
+  assert.equal(harvestFx.pullType, null);
+  assert.equal(harvestFx.stoneDropMultiplier, 1);
+  assert.equal(harvestFx.summary, null);
+});
+
+test('Ball Config filters auto-catch by IV Star Rank (0★-5★) and Shiny flags instead of HP thresholds', () => {
+  // Only 4★ and 5★, always catch Shiny
+  const starRule = {
+    autoCatch: true,
+    ball: 'greatball' as const,
+    allowedStars: [4, 5],
+    alwaysCatchShiny: true,
+    onlyShiny: false,
+  };
+  assert.equal(shouldAutoCatchWild(starRule, 2, false), false);
+  assert.equal(shouldAutoCatchWild(starRule, 4, false), true);
+  assert.equal(shouldAutoCatchWild(starRule, 5, false), true);
+  assert.equal(shouldAutoCatchWild(starRule, 0, true), true);
+
+  // Only Shiny ignores non-shiny even if 5★
+  const onlyShinyRule = {
+    autoCatch: true,
+    ball: 'ultraball' as const,
+    allowedStars: [0, 1, 2, 3, 4, 5],
+    alwaysCatchShiny: true,
+    onlyShiny: true,
+  };
+  assert.equal(shouldAutoCatchWild(onlyShinyRule, 5, false), false);
+  assert.equal(shouldAutoCatchWild(onlyShinyRule, 1, true), true);
+
+  // Disabled rule never catches
+  assert.equal(shouldAutoCatchWild({ ...starRule, autoCatch: false }, 5, true), false);
+});
+
+test('Champion Cynthia requires all 8 Gyms, unlocks Lv. 5 Starter Sanctuary, and Next Route indicator guides progression', () => {
+  // Cynthia locked with only 7 gyms
+  const sevenGyms = SINNOH_GYMS.slice(0, 7).map((g) => g.id);
+  const allEightGyms = SINNOH_GYMS.map((g) => g.id);
+  const r222Done = {
+    sinnoh_route_222: { defeated: 25, caught: 0, trainerDefeated: true },
+  };
+  assert.equal(isGymUnlocked(SINNOH_CHAMPION, r222Done, sevenGyms), false);
+  assert.equal(isGymUnlocked(SINNOH_CHAMPION, r222Done, allEightGyms), true);
+  assert.equal(SINNOH_CHAMPION.unlocksRouteId, STARTER_SANCTUARY_ROUTE_ID);
+
+  // Starter Sanctuary strictly spawns Turtwig, Chimchar, Piplup in first form at Lv. 5
+  const sanctuary = getRouteById(STARTER_SANCTUARY_ROUTE_ID);
+  assert.equal(sanctuary.minLevel, 5);
+  assert.equal(sanctuary.maxLevel, 5);
+  assert.deepEqual(
+    sanctuary.encounters.map((e) => e.slug).sort(),
+    ['chimchar', 'piplup', 'turtwig']
+  );
+  for (const enc of sanctuary.encounters) {
+    assert.equal(enc.minLevel, 5);
+    assert.equal(enc.maxLevel, 5);
+  }
+
+  // Next recommended map node starts on Route 201 and points to Pokémon League once all 8 Gyms are defeated
+  assert.equal(
+    getNextRecommendedMapNodeId({
+      unlockedRouteIds: ['sinnoh_route_201'],
+      routeProgress: {},
+      defeatedGymIds: [],
+    }),
+    'node_r201'
+  );
+  assert.equal(
+    getNextRecommendedMapNodeId({
+      unlockedRouteIds: SINNOH_ROUTES.filter((r) => r.id !== STARTER_SANCTUARY_ROUTE_ID).map((r) => r.id),
+      routeProgress: Object.fromEntries(
+        SINNOH_ROUTES.map((r) => [
+          r.id,
+          { defeated: r.challenge.defeatWildCount, caught: 0, trainerDefeated: true },
+        ])
+      ),
+      defeatedGymIds: allEightGyms,
+    }),
+    'city_pokemon_league'
+  );
+});
+
+test('Prof. Quests evaluates progress, rewards, and claimable counts accurately', () => {
+  assert.ok(PROF_QUESTS.length >= 10);
+  const emptyCtx = {
+    totalDefeated: 0,
+    totalCaught: 0,
+    caughtSpeciesCount: 1,
+    seenSpeciesCount: 1,
+    defeatedGymIds: [],
+    evolutionsTriggered: 0,
+    party: [],
+    pcBox: [],
+    claimedQuestIds: [],
+  };
+  assert.equal(getClaimableQuestCount(emptyCtx), 0);
+
+  const activeCtx = {
+    ...emptyCtx,
+    totalDefeated: 30,
+    caughtSpeciesCount: 12,
+    evolutionsTriggered: 3,
+  };
+  const evals = evaluateAllQuests(activeCtx);
+  const claimable = evals.filter((e) => e.canClaim);
+  assert.ok(claimable.length >= 3);
+  assert.equal(getClaimableQuestCount(activeCtx), claimable.length);
+});
+
+test('Pokédex roster contains ZERO Mythical, Legendary, Paradox, or Ancient Pokémon', () => {
+  const forbiddenSlugs = new Set([
+    'articuno', 'zapdos', 'moltres', 'mewtwo', 'mew',
+    'raikou', 'entei', 'suicune', 'lugia', 'ho_oh', 'celebi',
+    'regirock', 'regice', 'registeel', 'latias', 'latios', 'kyogre', 'groudon', 'rayquaza', 'jirachi', 'deoxys',
+    'uxie', 'mesprit', 'azelf', 'dialga', 'palkia', 'heatran', 'regigigas', 'giratina', 'cresselia', 'phione', 'manaphy', 'darkrai', 'shaymin', 'arceus',
+    'victini', 'reshiram', 'zekrom', 'kyurem', 'xerneas', 'yveltal', 'zygarde', 'zacian', 'zamazenta', 'eternatus',
+    'koraidon', 'miraidon', 'great_tusk', 'scream_tail', 'brute_bonnet', 'flutter_mane', 'slither_wing', 'sandy_shocks', 'roaring_moon', 'walking_wake', 'iron_treads', 'iron_bundle', 'iron_hands', 'iron_jugulis', 'iron_moth', 'iron_thorns', 'iron_valiant',
+  ]);
+  for (const sp of SPECIES_LIST) {
+    assert.equal(forbiddenSlugs.has(sp.slug), false, `Forbidden Legendary/Mythical/Paradox species found: ${sp.slug}`);
+  }
+});
+
+
+
+
 
 
 

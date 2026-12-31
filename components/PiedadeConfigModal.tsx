@@ -8,11 +8,10 @@ import { getRouteDiscoveryEncounters } from '@/lib/game/simulation';
 import {
   BALL_LABELS,
   BallConfig,
-  PIEDADE_COST,
   PiedadeConfig,
   RouteEncounterDef,
 } from '@/lib/game/types';
-import { PokeGoldIcon, PokemonSprite } from './SpriteIcon';
+import { PokemonSprite } from './SpriteIcon';
 
 interface PiedadeConfigModalProps {
   config: PiedadeConfig;
@@ -22,8 +21,8 @@ interface PiedadeConfigModalProps {
   seenSpecies: string[];
   caughtSpecies: string[];
   wildBySpecies: Record<string, number>;
-  pokegold: number;
   piedadeActive: boolean;
+  hasFalseSwipeInParty: boolean;
   onSave: (next: PiedadeConfig) => void;
   onTogglePiedade: () => void;
   onClose: () => void;
@@ -37,8 +36,8 @@ export function PiedadeConfigModal({
   seenSpecies,
   caughtSpecies,
   wildBySpecies,
-  pokegold,
   piedadeActive,
+  hasFalseSwipeInParty,
   onSave,
   onTogglePiedade,
   onClose,
@@ -111,7 +110,7 @@ export function PiedadeConfigModal({
       className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/55"
       role="dialog"
       aria-modal="true"
-      aria-label="Configuração de Piedade (False Swipe)"
+      aria-label="Configuração de False Swipe"
       onClick={onClose}
     >
       <motion.div
@@ -129,17 +128,17 @@ export function PiedadeConfigModal({
             </div>
             <div>
               <h2 className="font-display text-xl font-bold text-[#f6f1e3]">
-                Configurar Piedade (False Swipe)
+                Configurar False Swipe
               </h2>
               <p className="text-xs text-[#aebda8] mt-0.5">
-                Escolha em quais Pokémon já vistos na {routeName} a Piedade deve agir, deixando-os com 1 HP por {PIEDADE_COST}₽.
+                Escolha em quais Pokémon já vistos na {routeName} o False Swipe deve agir, deixando-os com 1 HP gratuitamente.
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar configuração de Piedade"
+            aria-label="Fechar configuração de False Swipe"
             className="w-9 h-9 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-[#cfd6c9] transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
@@ -148,25 +147,30 @@ export function PiedadeConfigModal({
 
         {/* Body */}
         <div className="p-5 space-y-4 overflow-y-auto custom-scrollbar">
-          {/* Balance + Master Piedade Toggle */}
+          {/* Status + Master False Swipe Toggle */}
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg bg-black/25 border border-[#dbc695]/15">
-            <div className="flex items-center gap-2 text-sm">
-              <PokeGoldIcon size={20} />
-              <span className="text-[#c8d1c2]">Saldo:</span>
-              <span className="font-mono font-bold tabular-nums text-[#facc15]">
-                {pokegold} PokéGold
-              </span>
+            <div className="text-xs text-[#c8d1c2]">
+              {hasFalseSwipeInParty ? (
+                <span className="text-[#4ade80] font-semibold">
+                  Técnica disponível na equipe · Uso 100% gratuito
+                </span>
+              ) : (
+                <span className="text-[#fca5a5] font-semibold">
+                  Requer um Pokémon na equipe com o golpe False Swipe (TM54 · p$ 1000 no Poké Mart)
+                </span>
+              )}
             </div>
             <button
               type="button"
+              disabled={!hasFalseSwipeInParty}
               onClick={onTogglePiedade}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors border ${
-                piedadeActive
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors border disabled:opacity-45 disabled:cursor-not-allowed ${
+                piedadeActive && hasFalseSwipeInParty
                   ? 'bg-[#eab308]/25 border-[#eab308] text-[#fef08a]'
                   : 'bg-white/5 border-white/15 text-[#c8d1c2] hover:bg-white/10'
               }`}
             >
-              Piedade: {piedadeActive ? 'ATIVA' : 'Desativada'} · {PIEDADE_COST}₽ / uso
+              False Swipe: {piedadeActive && hasFalseSwipeInParty ? 'ATIVO (Grátis)' : 'Desativado'}
             </button>
           </div>
 
@@ -336,7 +340,7 @@ export function PiedadeConfigModal({
           </div>
 
           <p className="text-[11px] text-[#9fb09a] leading-relaxed">
-            Quando um Pokémon não estiver marcado, sua equipe poderá derrotá-lo normalmente sem gastar {PIEDADE_COST} PokéGold — ideal para treinar enquanto preserva apenas os alvos desejados para captura.
+            Quando um Pokémon não estiver marcado, sua equipe poderá derrotá-lo normalmente para ganhar EXP — preservando com 1 HP apenas os alvos desejados para captura.
           </p>
         </div>
 

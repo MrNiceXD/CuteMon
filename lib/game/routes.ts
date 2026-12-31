@@ -11,6 +11,7 @@ import {
 } from './types';
 
 export const POKEMON_CENTER_ROUTE_ID = 'sinnoh_pokemon_center';
+export const STARTER_SANCTUARY_ROUTE_ID = 'sinnoh_starter_sanctuary';
 
 export const POKEMON_CENTER_ROUTE: RouteDef = {
   id: POKEMON_CENTER_ROUTE_ID,
@@ -42,8 +43,15 @@ export const POKEMON_CENTER_ROUTE: RouteDef = {
   },
 };
 
-// Authentic Sinnoh Journey Progression (Route 201 -> 202 -> 203 -> Oreburgh Gate -> [1º Ginásio: Roark]
-// -> Route 204 -> Floaroma Town -> Valley Windworks -> Eterna Forest -> [2º Ginásio: Gardenia])
+// Authentic Full Sinnoh Journey Progression (All 8 Official Sinnoh Gyms & 21 Routes):
+// Route 201 -> 202 -> 203 -> Oreburgh Gate -> [1º Ginásio: Roark]
+// -> Route 204 -> Floaroma Town -> Valley Windworks -> Eterna Forest -> [2º Ginásio: Gardenia]
+// -> Route 206 -> Mt. Coronet Sul -> Route 215 -> [3º Ginásio: Maylene]
+// -> Route 214 -> Great Marsh -> [4º Ginásio: Crasher Wake]
+// -> Route 212 -> Lost Tower -> [5º Ginásio: Fantina]
+// -> Route 218 -> Iron Island -> [6º Ginásio: Byron]
+// -> Route 216 -> Lake Acuity -> [7º Ginásio: Candice]
+// -> Mt. Coronet Pico -> Route 222 -> [8º Ginásio: Volkner]
 export const SINNOH_ROUTES: RouteDef[] = [
   {
     id: 'sinnoh_route_201',
@@ -62,7 +70,7 @@ export const SINNOH_ROUTES: RouteDef[] = [
     ],
     challenge: {
       defeatWildCount: 5,
-      catchWildCount: 1,
+      catchWildCount: 0,
       trainer: {
         id: 'trainer_r201_lucas',
         kind: 'route_trainer',
@@ -99,7 +107,7 @@ export const SINNOH_ROUTES: RouteDef[] = [
     ],
     challenge: {
       defeatWildCount: 6,
-      catchWildCount: 1,
+      catchWildCount: 0,
       trainer: {
         id: 'trainer_r202_tristan',
         kind: 'route_trainer',
@@ -125,6 +133,7 @@ export const SINNOH_ROUTES: RouteDef[] = [
     name: 'Rota 203',
     subtitle: 'Colinas de Oreburgh',
     biome: 'hills',
+    weather: 'sun',
     mapSeed: 4203,
     minLevel: 5,
     maxLevel: 8,
@@ -137,7 +146,7 @@ export const SINNOH_ROUTES: RouteDef[] = [
     ],
     challenge: {
       defeatWildCount: 7,
-      catchWildCount: 1,
+      catchWildCount: 0,
       trainer: {
         id: 'trainer_r203_dallas',
         kind: 'route_trainer',
@@ -164,6 +173,7 @@ export const SINNOH_ROUTES: RouteDef[] = [
     name: 'Oreburgh Gate',
     subtitle: 'Caverna do Mt. Coronet',
     biome: 'cave',
+    weather: 'sandstorm',
     mapSeed: 4204,
     minLevel: 7,
     maxLevel: 11,
@@ -174,7 +184,7 @@ export const SINNOH_ROUTES: RouteDef[] = [
     ],
     challenge: {
       defeatWildCount: 8,
-      catchWildCount: 1,
+      catchWildCount: 0,
       trainer: {
         id: 'trainer_gate_curtis',
         kind: 'route_trainer',
@@ -212,7 +222,7 @@ export const SINNOH_ROUTES: RouteDef[] = [
     ],
     challenge: {
       defeatWildCount: 8,
-      catchWildCount: 1,
+      catchWildCount: 0,
       trainer: {
         id: 'trainer_r204_sarah',
         kind: 'route_trainer',
@@ -250,7 +260,7 @@ export const SINNOH_ROUTES: RouteDef[] = [
     ],
     challenge: {
       defeatWildCount: 8,
-      catchWildCount: 1,
+      catchWildCount: 0,
       trainer: {
         id: 'trainer_floaroma_claire',
         kind: 'route_trainer',
@@ -288,7 +298,7 @@ export const SINNOH_ROUTES: RouteDef[] = [
     ],
     challenge: {
       defeatWildCount: 9,
-      catchWildCount: 1,
+      catchWildCount: 0,
       trainer: {
         id: 'trainer_windworks_mars',
         kind: 'route_trainer',
@@ -327,7 +337,7 @@ export const SINNOH_ROUTES: RouteDef[] = [
     ],
     challenge: {
       defeatWildCount: 10,
-      catchWildCount: 1,
+      catchWildCount: 0,
       trainer: {
         id: 'trainer_eterna_cheryl',
         kind: 'route_trainer',
@@ -346,9 +356,571 @@ export const SINNOH_ROUTES: RouteDef[] = [
     },
     unlocksGymId: 'gym_eterna',
   },
+  // --- GYM 2 -> GYM 3 (Veilstone City · Maylene) ---
+  {
+    id: 'sinnoh_route_206',
+    order: 9,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    name: 'Rota 206',
+    subtitle: 'Ciclovia & Wayward Cave',
+    biome: 'hills',
+    weather: 'sun',
+    mapSeed: 4209,
+    minLevel: 19,
+    maxLevel: 23,
+    encounters: [
+      { slug: 'ponyta', weight: 26, minLevel: 19, maxLevel: 22 },
+      { slug: 'machop', weight: 24, minLevel: 19, maxLevel: 22 },
+      { slug: 'bronzor', weight: 22, minLevel: 20, maxLevel: 23 },
+      { slug: 'kricketune', weight: 16, minLevel: 19, maxLevel: 22 },
+      { slug: 'gible', weight: 12, minLevel: 20, maxLevel: 23 },
+    ],
+    challenge: {
+      defeatWildCount: 10,
+      catchWildCount: 0,
+      trainer: {
+        id: 'trainer_r206_axel',
+        kind: 'route_trainer',
+        name: 'Axel',
+        title: 'Ciclista',
+        quote: 'Na Ciclovia da Rota 206 só passa quem acompanha a nossa velocidade!',
+        victoryQuote: 'Mandou demais! A trilha sul do Mt. Coronet está liberada.',
+        rewardGold: 165,
+        routeId: 'sinnoh_route_206',
+        team: [
+          { speciesSlug: 'ponyta', level: 21 },
+          { speciesSlug: 'staravia', level: 22 },
+          { speciesSlug: 'machop', level: 22 },
+        ],
+      },
+    },
+    unlocksRouteId: 'sinnoh_mt_coronet_south',
+  },
+  {
+    id: 'sinnoh_mt_coronet_south',
+    order: 10,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    name: 'Mt. Coronet Sul',
+    subtitle: 'Túnel Central da Montanha',
+    biome: 'cave',
+    weather: 'sandstorm',
+    mapSeed: 4210,
+    minLevel: 22,
+    maxLevel: 26,
+    encounters: [
+      { slug: 'meditite', weight: 28, minLevel: 22, maxLevel: 25 },
+      { slug: 'machop', weight: 24, minLevel: 22, maxLevel: 25 },
+      { slug: 'bronzor', weight: 22, minLevel: 23, maxLevel: 26 },
+      { slug: 'graveler', weight: 16, minLevel: 23, maxLevel: 26 },
+      { slug: 'golbat', weight: 10, minLevel: 23, maxLevel: 26 },
+    ],
+    challenge: {
+      defeatWildCount: 10,
+      catchWildCount: 0,
+      trainer: {
+        id: 'trainer_coronet_s_bruno',
+        kind: 'route_trainer',
+        name: 'Gideon',
+        title: 'Alpinista',
+        quote: 'Atravessar o coração do Mt. Coronet exige uma equipe de ferro!',
+        victoryQuote: 'Você venceu a montanha! A Rota 215 até Veilstone aguarda!',
+        rewardGold: 190,
+        routeId: 'sinnoh_mt_coronet_south',
+        team: [
+          { speciesSlug: 'bronzor', level: 24 },
+          { speciesSlug: 'graveler', level: 25 },
+          { speciesSlug: 'meditite', level: 25 },
+        ],
+      },
+    },
+    unlocksRouteId: 'sinnoh_route_215',
+  },
+  {
+    id: 'sinnoh_route_215',
+    order: 11,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    name: 'Rota 215',
+    subtitle: 'Trilha Chuvosa de Veilstone',
+    biome: 'forest',
+    weather: 'rain',
+    mapSeed: 4211,
+    minLevel: 24,
+    maxLevel: 28,
+    encounters: [
+      { slug: 'meditite', weight: 24, minLevel: 24, maxLevel: 27 },
+      { slug: 'kadabra', weight: 22, minLevel: 24, maxLevel: 27 },
+      { slug: 'scyther', weight: 20, minLevel: 25, maxLevel: 28 },
+      { slug: 'ponyta', weight: 20, minLevel: 24, maxLevel: 27 },
+      { slug: 'riolu', weight: 14, minLevel: 25, maxLevel: 28 },
+    ],
+    challenge: {
+      defeatWildCount: 11,
+      catchWildCount: 0,
+      trainer: {
+        id: 'trainer_r215_kyle',
+        kind: 'route_trainer',
+        name: 'Kenji',
+        title: 'Faixa Preta',
+        quote: 'Treino sob a chuva para desafiar a Líder Maylene! Teste seus punhos comigo!',
+        victoryQuote: 'Espírito inabalável! O 3º Ginásio de Sinnoh em Veilstone está aberto!',
+        rewardGold: 220,
+        routeId: 'sinnoh_route_215',
+        team: [
+          { speciesSlug: 'machoke', level: 26 },
+          { speciesSlug: 'scyther', level: 27 },
+          { speciesSlug: 'meditite', level: 27 },
+        ],
+      },
+    },
+    unlocksGymId: 'gym_veilstone',
+  },
+  // --- GYM 3 -> GYM 4 (Pastoria City · Crasher Wake) ---
+  {
+    id: 'sinnoh_route_214',
+    order: 12,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    name: 'Rota 214',
+    subtitle: 'Encosta das Ruínas & Desfiladeiro',
+    biome: 'hills',
+    weather: 'sandstorm',
+    mapSeed: 4212,
+    minLevel: 26,
+    maxLevel: 30,
+    encounters: [
+      { slug: 'houndour', weight: 26, minLevel: 26, maxLevel: 29 },
+      { slug: 'rhyhorn', weight: 26, minLevel: 26, maxLevel: 30 },
+      { slug: 'hippopotas', weight: 24, minLevel: 27, maxLevel: 30 },
+      { slug: 'ponyta', weight: 24, minLevel: 26, maxLevel: 29 },
+    ],
+    challenge: {
+      defeatWildCount: 11,
+      catchWildCount: 0,
+      trainer: {
+        id: 'trainer_r214_dario',
+        kind: 'route_trainer',
+        name: 'Dario',
+        title: 'Colecionador de Ruínas',
+        quote: 'Entre estas encostas vivem Pokémon ferozes! Vamos medir forças!',
+        victoryQuote: 'Excelente! Siga para o sul rumo ao lendário Great Marsh!',
+        rewardGold: 250,
+        routeId: 'sinnoh_route_214',
+        team: [
+          { speciesSlug: 'houndoom', level: 28 },
+          { speciesSlug: 'rhyhorn', level: 29 },
+          { speciesSlug: 'hippopotas', level: 29 },
+        ],
+      },
+    },
+    unlocksRouteId: 'sinnoh_great_marsh',
+  },
+  {
+    id: 'sinnoh_great_marsh',
+    order: 13,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    name: 'Great Marsh',
+    subtitle: 'Pântano Selvagem de Pastoria',
+    biome: 'marsh',
+    weather: 'rain',
+    mapSeed: 4213,
+    minLevel: 28,
+    maxLevel: 32,
+    encounters: [
+      { slug: 'croagunk', weight: 24, minLevel: 28, maxLevel: 31 },
+      { slug: 'skorupi', weight: 22, minLevel: 28, maxLevel: 32 },
+      { slug: 'quagsire', weight: 22, minLevel: 29, maxLevel: 32 },
+      { slug: 'marill', weight: 16, minLevel: 28, maxLevel: 31 },
+      { slug: 'magikarp', weight: 16, minLevel: 28, maxLevel: 31 },
+    ],
+    challenge: {
+      defeatWildCount: 12,
+      catchWildCount: 0,
+      trainer: {
+        id: 'trainer_marsh_wade',
+        kind: 'route_trainer',
+        name: 'Wade',
+        title: 'Guarda do Pântano',
+        quote: 'Antes de encarar a onda do Crasher Wake, prove que sobrevive ao pântano!',
+        victoryQuote: 'Fantástico! O 4º Ginásio de Sinnoh em Pastoria City espera você!',
+        rewardGold: 280,
+        routeId: 'sinnoh_great_marsh',
+        team: [
+          { speciesSlug: 'croagunk', level: 30 },
+          { speciesSlug: 'quagsire', level: 31 },
+          { speciesSlug: 'floatzel', level: 32 },
+        ],
+      },
+    },
+    unlocksGymId: 'gym_pastoria',
+  },
+  // --- GYM 4 -> GYM 5 (Hearthome City · Fantina) ---
+  {
+    id: 'sinnoh_route_212',
+    order: 14,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    name: 'Rota 212',
+    subtitle: 'Bosque Úmido & Mansão Pokémon',
+    biome: 'marsh',
+    weather: 'rain',
+    mapSeed: 4214,
+    minLevel: 30,
+    maxLevel: 34,
+    encounters: [
+      { slug: 'wooper', weight: 20, minLevel: 30, maxLevel: 33 },
+      { slug: 'croagunk', weight: 24, minLevel: 30, maxLevel: 34 },
+      { slug: 'roselia', weight: 22, minLevel: 31, maxLevel: 34 },
+      { slug: 'azumarill', weight: 20, minLevel: 31, maxLevel: 34 },
+      { slug: 'rotom', weight: 14, minLevel: 31, maxLevel: 34 },
+    ],
+    challenge: {
+      defeatWildCount: 12,
+      catchWildCount: 0,
+      trainer: {
+        id: 'trainer_r212_celeste',
+        kind: 'route_trainer',
+        name: 'Celeste',
+        title: 'Aristocrata',
+        quote: 'A Mansão Pokémon só recebe treinadores elegantes e poderosos!',
+        victoryQuote: 'Que refinamento! O caminho para a misteriosa Lost Tower está aberto.',
+        rewardGold: 310,
+        routeId: 'sinnoh_route_212',
+        team: [
+          { speciesSlug: 'roselia', level: 32 },
+          { speciesSlug: 'azumarill', level: 33 },
+          { speciesSlug: 'toxicroak', level: 33 },
+        ],
+      },
+    },
+    unlocksRouteId: 'sinnoh_lost_tower',
+  },
+  {
+    id: 'sinnoh_lost_tower',
+    order: 15,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    name: 'Lost Tower',
+    subtitle: 'Rota 209 & Torre Espectral',
+    biome: 'forest',
+    mapSeed: 4215,
+    minLevel: 32,
+    maxLevel: 36,
+    encounters: [
+      { slug: 'misdreavus', weight: 26, minLevel: 32, maxLevel: 35 },
+      { slug: 'duskull', weight: 26, minLevel: 32, maxLevel: 35 },
+      { slug: 'haunter', weight: 22, minLevel: 33, maxLevel: 36 },
+      { slug: 'drifblim', weight: 16, minLevel: 33, maxLevel: 36 },
+      { slug: 'spiritomb', weight: 10, minLevel: 34, maxLevel: 36 },
+    ],
+    challenge: {
+      defeatWildCount: 12,
+      catchWildCount: 0,
+      trainer: {
+        id: 'trainer_tower_mira',
+        kind: 'route_trainer',
+        name: 'Helena',
+        title: 'Médium',
+        quote: 'Os espíritos da Lost Tower sussurram que você deseja desafiar Fantina!',
+        victoryQuote: 'As sombras se curvam! O 5º Ginásio de Sinnoh em Hearthome City está liberado!',
+        rewardGold: 340,
+        routeId: 'sinnoh_lost_tower',
+        team: [
+          { speciesSlug: 'haunter', level: 34 },
+          { speciesSlug: 'misdreavus', level: 35 },
+          { speciesSlug: 'spiritomb', level: 35 },
+        ],
+      },
+    },
+    unlocksGymId: 'gym_hearthome',
+  },
+  // --- GYM 5 -> GYM 6 (Canalave City · Byron) ---
+  {
+    id: 'sinnoh_route_218',
+    order: 16,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    name: 'Rota 218',
+    subtitle: 'Canal Marítimo de Canalave',
+    biome: 'coast',
+    weather: 'rain',
+    mapSeed: 4216,
+    minLevel: 35,
+    maxLevel: 38,
+    encounters: [
+      { slug: 'floatzel', weight: 24, minLevel: 35, maxLevel: 38 },
+      { slug: 'gastrodon', weight: 22, minLevel: 35, maxLevel: 38 },
+      { slug: 'wingull', weight: 20, minLevel: 35, maxLevel: 37 },
+      { slug: 'magnemite', weight: 18, minLevel: 35, maxLevel: 38 },
+      { slug: 'chatot', weight: 16, minLevel: 36, maxLevel: 38 },
+    ],
+    challenge: {
+      defeatWildCount: 12,
+      catchWildCount: 0,
+      trainer: {
+        id: 'trainer_r218_marcus',
+        kind: 'route_trainer',
+        name: 'Marcus',
+        title: 'Marinheiro',
+        quote: 'As águas do canal oeste testam os melhores treinadores de Sinnoh!',
+        victoryQuote: 'Mar calmo para você! O barco para Iron Island está pronto!',
+        rewardGold: 380,
+        routeId: 'sinnoh_route_218',
+        team: [
+          { speciesSlug: 'pelipper', level: 36 },
+          { speciesSlug: 'gastrodon', level: 37 },
+          { speciesSlug: 'magneton', level: 37 },
+        ],
+      },
+    },
+    unlocksRouteId: 'sinnoh_iron_island',
+  },
+  {
+    id: 'sinnoh_iron_island',
+    order: 17,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    name: 'Iron Island',
+    subtitle: 'Minas de Aço & Caverna de Riley',
+    biome: 'cave',
+    mapSeed: 4217,
+    minLevel: 37,
+    maxLevel: 40,
+    encounters: [
+      { slug: 'shieldon', weight: 24, minLevel: 37, maxLevel: 40 },
+      { slug: 'magneton', weight: 22, minLevel: 37, maxLevel: 40 },
+      { slug: 'steelix', weight: 20, minLevel: 38, maxLevel: 40 },
+      { slug: 'graveler', weight: 18, minLevel: 37, maxLevel: 39 },
+      { slug: 'riolu', weight: 16, minLevel: 37, maxLevel: 40 },
+    ],
+    challenge: {
+      defeatWildCount: 13,
+      catchWildCount: 0,
+      trainer: {
+        id: 'trainer_iron_riley',
+        kind: 'route_trainer',
+        name: 'Riley',
+        title: 'Guardião da Aura',
+        quote: 'Sua aura é forte! Lute comigo nas minas antes de desafiar Byron!',
+        victoryQuote: 'Aura pura! O 6º Ginásio de Sinnoh em Canalave City aguarda você!',
+        rewardGold: 420,
+        routeId: 'sinnoh_iron_island',
+        team: [
+          { speciesSlug: 'steelix', level: 38 },
+          { speciesSlug: 'scizor', level: 39 },
+          { speciesSlug: 'lucario', level: 40 },
+        ],
+      },
+    },
+    unlocksGymId: 'gym_canalave',
+  },
+  // --- GYM 6 -> GYM 7 (Snowpoint City · Candice) ---
+  {
+    id: 'sinnoh_route_216',
+    order: 18,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    name: 'Rota 216',
+    subtitle: 'Nevasca da Encosta Norte',
+    biome: 'snow',
+    weather: 'hail',
+    mapSeed: 4218,
+    minLevel: 39,
+    maxLevel: 43,
+    encounters: [
+      { slug: 'sneasel', weight: 26, minLevel: 39, maxLevel: 42 },
+      { slug: 'snover', weight: 26, minLevel: 39, maxLevel: 43 },
+      { slug: 'swinub', weight: 24, minLevel: 39, maxLevel: 42 },
+      { slug: 'medicham', weight: 24, minLevel: 40, maxLevel: 43 },
+    ],
+    challenge: {
+      defeatWildCount: 13,
+      catchWildCount: 0,
+      trainer: {
+        id: 'trainer_r216_freya',
+        kind: 'route_trainer',
+        name: 'Freya',
+        title: 'Esquiadora',
+        quote: 'O frio da Rota 216 congela quem não está preparado!',
+        victoryQuote: 'Que calor em batalha! A trilha glacial até Lake Acuity está aberta!',
+        rewardGold: 460,
+        routeId: 'sinnoh_route_216',
+        team: [
+          { speciesSlug: 'sneasel', level: 41 },
+          { speciesSlug: 'piloswine', level: 41 },
+          { speciesSlug: 'abomasnow', level: 42 },
+        ],
+      },
+    },
+    unlocksRouteId: 'sinnoh_lake_acuity',
+  },
+  {
+    id: 'sinnoh_lake_acuity',
+    order: 19,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    name: 'Lake Acuity',
+    subtitle: 'Rota 217 & Trilha Glacial',
+    biome: 'snow',
+    weather: 'hail',
+    mapSeed: 4219,
+    minLevel: 41,
+    maxLevel: 45,
+    encounters: [
+      { slug: 'snorunt', weight: 24, minLevel: 41, maxLevel: 44 },
+      { slug: 'piloswine', weight: 24, minLevel: 41, maxLevel: 45 },
+      { slug: 'sneasel', weight: 22, minLevel: 42, maxLevel: 45 },
+      { slug: 'abomasnow', weight: 18, minLevel: 42, maxLevel: 45 },
+      { slug: 'froslass', weight: 12, minLevel: 43, maxLevel: 45 },
+    ],
+    challenge: {
+      defeatWildCount: 14,
+      catchWildCount: 0,
+      trainer: {
+        id: 'trainer_acuity_jupiter',
+        kind: 'route_trainer',
+        name: 'Comandante Jupiter',
+        title: 'Equipe Galáctica',
+        quote: 'O Lago Acuity está sob nossa guarda! Mostre se tem foco para encarar Candice!',
+        victoryQuote: 'Impressionante... O 7º Ginásio de Sinnoh em Snowpoint City está aberto!',
+        rewardGold: 520,
+        routeId: 'sinnoh_lake_acuity',
+        team: [
+          { speciesSlug: 'bronzong', level: 43 },
+          { speciesSlug: 'drapion', level: 43 },
+          { speciesSlug: 'weavile', level: 44 },
+        ],
+      },
+    },
+    unlocksGymId: 'gym_snowpoint',
+  },
+  // --- GYM 7 -> GYM 8 (Sunyshore City · Volkner) ---
+  {
+    id: 'sinnoh_mt_coronet_summit',
+    order: 20,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    name: 'Mt. Coronet Pico',
+    subtitle: 'Caminho das Lanças & Caverna Alta',
+    biome: 'cave',
+    weather: 'sandstorm',
+    mapSeed: 4220,
+    minLevel: 44,
+    maxLevel: 47,
+    encounters: [
+      { slug: 'gabite', weight: 24, minLevel: 44, maxLevel: 47 },
+      { slug: 'bronzong', weight: 22, minLevel: 44, maxLevel: 47 },
+      { slug: 'rhydon', weight: 20, minLevel: 44, maxLevel: 47 },
+      { slug: 'abomasnow', weight: 18, minLevel: 44, maxLevel: 47 },
+      { slug: 'dusclops', weight: 16, minLevel: 44, maxLevel: 47 },
+    ],
+    challenge: {
+      defeatWildCount: 14,
+      catchWildCount: 0,
+      trainer: {
+        id: 'trainer_summit_cyrus',
+        kind: 'route_trainer',
+        name: 'Cyrus',
+        title: 'Líder Galáctico',
+        quote: 'No topo do Mt. Coronet apenas a força absoluta prevalece. Enfrente-me!',
+        victoryQuote: 'Você superou até o pico de Sinnoh. A Rota 222 até Sunyshore aguarda!',
+        rewardGold: 620,
+        routeId: 'sinnoh_mt_coronet_summit',
+        team: [
+          { speciesSlug: 'houndoom', level: 45 },
+          { speciesSlug: 'honchkrow', level: 46 },
+          { speciesSlug: 'gyarados', level: 46 },
+          { speciesSlug: 'weavile', level: 47 },
+        ],
+      },
+    },
+    unlocksRouteId: 'sinnoh_route_222',
+  },
+  {
+    id: 'sinnoh_route_222',
+    order: 21,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    name: 'Rota 222',
+    subtitle: 'Costa Solar de Sunyshore',
+    biome: 'coast',
+    weather: 'sun',
+    mapSeed: 4221,
+    minLevel: 46,
+    maxLevel: 49,
+    encounters: [
+      { slug: 'electabuzz', weight: 26, minLevel: 46, maxLevel: 49 },
+      { slug: 'luxio', weight: 22, minLevel: 46, maxLevel: 48 },
+      { slug: 'floatzel', weight: 20, minLevel: 46, maxLevel: 49 },
+      { slug: 'pelipper', weight: 18, minLevel: 46, maxLevel: 48 },
+      { slug: 'chatot', weight: 14, minLevel: 46, maxLevel: 49 },
+    ],
+    challenge: {
+      defeatWildCount: 15,
+      catchWildCount: 0,
+      trainer: {
+        id: 'trainer_r222_flint',
+        kind: 'route_trainer',
+        name: 'Alec',
+        title: 'Treinador Ás',
+        quote: 'Volkner está entediado esperando um rival à altura! Prove que você merece o 8º Ginásio!',
+        victoryQuote: 'Eletrizante! O 8º Ginásio de Sinnoh em Sunyshore City está oficialmente aberto!',
+        rewardGold: 720,
+        routeId: 'sinnoh_route_222',
+        team: [
+          { speciesSlug: 'rapidash', level: 47 },
+          { speciesSlug: 'luxray', level: 48 },
+          { speciesSlug: 'electabuzz', level: 48 },
+          { speciesSlug: 'garchomp', level: 49 },
+        ],
+      },
+    },
+    unlocksGymId: 'gym_sunyshore',
+  },
+  // --- POST-CHAMPION BONUS ROUTE (Sinnoh Starters Lv. 5 Sanctuary) ---
+  {
+    id: STARTER_SANCTUARY_ROUTE_ID,
+    order: 22,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    name: 'Santuário dos Iniciais',
+    subtitle: 'Reserva Secreta de Sinnoh · Iniciais Nv. 5',
+    biome: 'floaroma',
+    weather: 'none',
+    mapSeed: 4222,
+    minLevel: 5,
+    maxLevel: 5,
+    encounters: [
+      { slug: 'turtwig', weight: 34, minLevel: 5, maxLevel: 5 },
+      { slug: 'chimchar', weight: 33, minLevel: 5, maxLevel: 5 },
+      { slug: 'piplup', weight: 33, minLevel: 5, maxLevel: 5 },
+    ],
+    challenge: {
+      defeatWildCount: 0,
+      catchWildCount: 0,
+      trainer: {
+        id: 'trainer_sanctuary_guardian',
+        kind: 'route_trainer',
+        name: 'Guardião Rowan',
+        title: 'Pesquisador',
+        quote: 'Bem-vindo ao Santuário dos Iniciais! Aqui Turtwig, Chimchar e Piplup aparecem no Nível 5.',
+        victoryQuote: 'Os iniciais de Sinnoh estão sempre à disposição dos Campeões!',
+        rewardGold: 500,
+        routeId: STARTER_SANCTUARY_ROUTE_ID,
+        team: [
+          { speciesSlug: 'torterra', level: 55 },
+          { speciesSlug: 'infernape', level: 55 },
+          { speciesSlug: 'empoleon', level: 55 },
+        ],
+      },
+    },
+  },
 ];
 
-// Official Sinnoh Gyms 1 & 2 (Pokémon Diamond / Pearl / Platinum levels & iconic teams!)
+// All 8 Official Sinnoh Gyms (Pokémon Diamond / Pearl / Platinum levels & iconic teams!)
 export const SINNOH_GYMS: GymDef[] = [
   {
     id: 'gym_oreburgh',
@@ -396,6 +968,7 @@ export const SINNOH_GYMS: GymDef[] = [
     badgeId: 'forest_badge',
     badgeName: 'Forest Badge',
     requiredRouteId: 'sinnoh_eterna_forest',
+    unlocksRouteId: 'sinnoh_route_206',
     rematchRequirement: {
       defeatTypeCount: 200,
       pokegoldCost: 1000,
@@ -419,7 +992,265 @@ export const SINNOH_GYMS: GymDef[] = [
       ],
     },
   },
+  {
+    id: 'gym_veilstone',
+    order: 3,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    city: 'Veilstone City',
+    name: 'Ginásio de Veilstone',
+    type: 'fighting',
+    badgeId: 'cobble_badge',
+    badgeName: 'Cobble Badge',
+    requiredRouteId: 'sinnoh_route_215',
+    unlocksRouteId: 'sinnoh_route_214',
+    rematchRequirement: {
+      defeatTypeCount: 200,
+      pokegoldCost: 1400,
+    },
+    leader: {
+      id: 'gym_maylene',
+      kind: 'gym_leader',
+      name: 'Maylene',
+      title: 'Líder de Ginásio',
+      quote: 'Sou Maylene, a Lutadora Descalça de Veilstone! Vamos batalhar com toda nossa alma!',
+      victoryQuote: 'Que força admirável! Receba a Cobble Badge e esta TM do tipo Lutador!',
+      rewardGold: 460,
+      gymId: 'gym_veilstone',
+      gymType: 'fighting',
+      badgeId: 'cobble_badge',
+      badgeName: 'Cobble Badge',
+      team: [
+        { speciesSlug: 'meditite', level: 28, moves: ['force_palm', 'drain_punch', 'zen_headbutt'] },
+        { speciesSlug: 'machoke', level: 29, moves: ['brick_break', 'low_sweep', 'rock_tomb'] },
+        { speciesSlug: 'lucario', level: 32, moves: ['drain_punch', 'aura_sphere', 'metal_claw', 'force_palm'] },
+      ],
+    },
+  },
+  {
+    id: 'gym_pastoria',
+    order: 4,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    city: 'Pastoria City',
+    name: 'Ginásio de Pastoria',
+    type: 'water',
+    badgeId: 'fen_badge',
+    badgeName: 'Fen Badge',
+    requiredRouteId: 'sinnoh_great_marsh',
+    unlocksRouteId: 'sinnoh_route_212',
+    rematchRequirement: {
+      defeatTypeCount: 200,
+      pokegoldCost: 1800,
+    },
+    leader: {
+      id: 'gym_wake',
+      kind: 'gym_leader',
+      name: 'Crasher Wake',
+      title: 'Líder de Ginásio',
+      quote: 'Hahaha! Prepare-se para a maré tempestuosa do Crasher Wake de Pastoria!',
+      victoryQuote: 'Que onda avassaladora! A Fen Badge e esta técnica de Água são suas!',
+      rewardGold: 620,
+      gymId: 'gym_pastoria',
+      gymType: 'water',
+      badgeId: 'fen_badge',
+      badgeName: 'Fen Badge',
+      team: [
+        { speciesSlug: 'gyarados', level: 33, moves: ['waterfall', 'brine', 'bite', 'ice_fang'] },
+        { speciesSlug: 'quagsire', level: 34, moves: ['mud_bomb', 'scald', 'water_pulse', 'bulldoze'] },
+        { speciesSlug: 'floatzel', level: 37, moves: ['brine', 'aqua_jet', 'ice_fang', 'crunch'] },
+      ],
+    },
+  },
+  {
+    id: 'gym_hearthome',
+    order: 5,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    city: 'Hearthome City',
+    name: 'Ginásio de Hearthome',
+    type: 'ghost',
+    badgeId: 'relic_badge',
+    badgeName: 'Relic Badge',
+    requiredRouteId: 'sinnoh_lost_tower',
+    unlocksRouteId: 'sinnoh_route_218',
+    rematchRequirement: {
+      defeatTypeCount: 200,
+      pokegoldCost: 2200,
+    },
+    leader: {
+      id: 'gym_fantina',
+      kind: 'gym_leader',
+      name: 'Fantina',
+      title: 'Líder de Ginásio',
+      quote: 'Bonjour! Meus Pokémon Fantasmas dançam com elegância e mistério. En garde!',
+      victoryQuote: 'Magnifique! Você conquistou a Relic Badge e uma TM Fantasma digna de mestre!',
+      rewardGold: 780,
+      gymId: 'gym_hearthome',
+      gymType: 'ghost',
+      badgeId: 'relic_badge',
+      badgeName: 'Relic Badge',
+      team: [
+        { speciesSlug: 'duskull', level: 35, moves: ['shadow_sneak', 'will_o_wisp', 'hex', 'shadow_ball'] },
+        { speciesSlug: 'haunter', level: 36, moves: ['shadow_claw', 'hex', 'sludge_bomb', 'shadow_ball'] },
+        { speciesSlug: 'mismagius', level: 38, moves: ['shadow_ball', 'magical_leaf', 'power_gem', 'psybeam'] },
+      ],
+    },
+  },
+  {
+    id: 'gym_canalave',
+    order: 6,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    city: 'Canalave City',
+    name: 'Ginásio de Canalave',
+    type: 'steel',
+    badgeId: 'mine_badge',
+    badgeName: 'Mine Badge',
+    requiredRouteId: 'sinnoh_iron_island',
+    unlocksRouteId: 'sinnoh_route_216',
+    rematchRequirement: {
+      defeatTypeCount: 200,
+      pokegoldCost: 2600,
+    },
+    leader: {
+      id: 'gym_byron',
+      kind: 'gym_leader',
+      name: 'Byron',
+      title: 'Líder de Ginásio',
+      quote: 'Sou Byron, pai de Roark e mestre do Aço em Canalave! Quero ver perfurar minha defesa!',
+      victoryQuote: 'Gwahaha! Defesa rompida com honra! Leve a Mine Badge e esta TM de Aço!',
+      rewardGold: 950,
+      gymId: 'gym_canalave',
+      gymType: 'steel',
+      badgeId: 'mine_badge',
+      badgeName: 'Mine Badge',
+      team: [
+        { speciesSlug: 'magneton', level: 39, moves: ['flash_cannon', 'discharge', 'thunder_wave', 'spark'] },
+        { speciesSlug: 'steelix', level: 40, moves: ['iron_tail', 'earthquake', 'ice_fang', 'rock_slide'] },
+        { speciesSlug: 'bastiodon', level: 42, moves: ['flash_cannon', 'iron_head', 'stone_edge', 'ancient_power'] },
+      ],
+    },
+  },
+  {
+    id: 'gym_snowpoint',
+    order: 7,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    city: 'Snowpoint City',
+    name: 'Ginásio de Snowpoint',
+    type: 'ice',
+    badgeId: 'icicle_badge',
+    badgeName: 'Icicle Badge',
+    requiredRouteId: 'sinnoh_lake_acuity',
+    unlocksRouteId: 'sinnoh_mt_coronet_summit',
+    rematchRequirement: {
+      defeatTypeCount: 200,
+      pokegoldCost: 3000,
+    },
+    leader: {
+      id: 'gym_candice',
+      kind: 'gym_leader',
+      name: 'Candice',
+      title: 'Líder de Ginásio',
+      quote: 'Foco total! Aqui em Snowpoint o gelo é cortante, mas meu espírito é ardente!',
+      victoryQuote: 'Uau, você derreteu nossa nevasca! A Icicle Badge e esta TM de Gelo são suas!',
+      rewardGold: 1150,
+      gymId: 'gym_snowpoint',
+      gymType: 'ice',
+      badgeId: 'icicle_badge',
+      badgeName: 'Icicle Badge',
+      team: [
+        { speciesSlug: 'sneasel', level: 42, moves: ['ice_shard', 'ice_punch', 'night_slash', 'slash'] },
+        { speciesSlug: 'piloswine', level: 43, moves: ['avalanche', 'earthquake', 'ice_shard', 'ancient_power'] },
+        { speciesSlug: 'froslass', level: 44, moves: ['ice_beam', 'shadow_ball', 'icy_wind', 'blizzard'] },
+        { speciesSlug: 'abomasnow', level: 46, moves: ['avalanche', 'energy_ball', 'ice_shard', 'blizzard'] },
+      ],
+    },
+  },
+  {
+    id: 'gym_sunyshore',
+    order: 8,
+    regionId: 'sinnoh',
+    regionName: 'Sinnoh',
+    city: 'Sunyshore City',
+    name: 'Ginásio de Sunyshore',
+    type: 'electric',
+    badgeId: 'beacon_badge',
+    badgeName: 'Beacon Badge',
+    requiredRouteId: 'sinnoh_route_222',
+    rematchRequirement: {
+      defeatTypeCount: 200,
+      pokegoldCost: 3500,
+    },
+    leader: {
+      id: 'gym_volkner',
+      kind: 'gym_leader',
+      name: 'Volkner',
+      title: 'Líder de Ginásio',
+      quote: 'Há tempos espero uma batalha que acenda minha faísca! Mostre tudo o que aprendeu em Sinnoh!',
+      victoryQuote: 'Eletrizante! Com a Beacon Badge você conquistou todos os 8 Ginásios de Sinnoh!',
+      rewardGold: 1500,
+      gymId: 'gym_sunyshore',
+      gymType: 'electric',
+      badgeId: 'beacon_badge',
+      badgeName: 'Beacon Badge',
+      team: [
+        { speciesSlug: 'raichu', level: 46, moves: ['charge_beam', 'thunderbolt', 'quick_attack', 'iron_tail'] },
+        { speciesSlug: 'luxray', level: 48, moves: ['wild_charge', 'crunch', 'ice_fang', 'discharge'] },
+        { speciesSlug: 'rotom', level: 48, moves: ['volt_switch', 'shadow_ball', 'discharge', 'thunder_wave'] },
+        { speciesSlug: 'electivire', level: 50, moves: ['thunder_punch', 'wild_charge', 'brick_break', 'thunder'] },
+      ],
+    },
+  },
 ];
+
+// Sinnoh Champion Cynthia (Unlocked after earning all 8 Sinnoh Gym Badges!)
+export const SINNOH_CHAMPION: GymDef = {
+  id: 'gym_champion_cynthia',
+  order: 9,
+  regionId: 'sinnoh',
+  regionName: 'Sinnoh',
+  city: 'Liga Pokémon',
+  name: 'Liga Pokémon · Campeã Cynthia',
+  type: 'dragon',
+  badgeId: 'champion_trophy',
+  badgeName: 'Troféu de Campeão',
+  isChampion: true,
+  requiredRouteId: 'sinnoh_route_222',
+  requiredGymIds: SINNOH_GYMS.map((g) => g.id),
+  unlocksRouteId: STARTER_SANCTUARY_ROUTE_ID,
+  rematchRequirement: {
+    defeatTypeCount: 250,
+    pokegoldCost: 5000,
+  },
+  leader: {
+    id: 'champion_cynthia',
+    kind: 'gym_leader',
+    isChampion: true,
+    name: 'Cynthia',
+    title: 'Campeã de Sinnoh',
+    quote:
+      'Você conquistou todas as 8 Insígnias de Sinnoh! Mostre o vínculo com sua equipe contra a Campeã da Liga Pokémon!',
+    victoryQuote:
+      'Extraordinário! Você é o novo Campeão de Sinnoh! O Santuário dos Iniciais (Nv. 5) foi liberado no mapa!',
+    rewardGold: 3000,
+    gymId: 'gym_champion_cynthia',
+    gymType: 'dragon',
+    badgeId: 'champion_trophy',
+    badgeName: 'Troféu de Campeão',
+    team: [
+      { speciesSlug: 'spiritomb', level: 58, moves: ['shadow_ball', 'dark_pulse', 'psychic', 'will_o_wisp'] },
+      { speciesSlug: 'roserade', level: 58, moves: ['energy_ball', 'sludge_bomb', 'giga_drain', 'shadow_ball'] },
+      { speciesSlug: 'gastrodon', level: 58, moves: ['earth_power', 'surf', 'ice_beam', 'stone_edge'] },
+      { speciesSlug: 'lucario', level: 60, moves: ['aura_sphere', 'flash_cannon', 'close_combat', 'dragon_pulse'] },
+      { speciesSlug: 'floatzel', level: 60, moves: ['waterfall', 'ice_fang', 'crunch', 'aqua_jet'] },
+      { speciesSlug: 'garchomp', level: 66, moves: ['dragon_claw', 'earthquake', 'stone_edge', 'flamethrower'] },
+    ],
+  },
+};
+
+export const ALL_SINNOH_GYMS: GymDef[] = [...SINNOH_GYMS, SINNOH_CHAMPION];
 
 // Interactive Sinnoh Region Map node coordinates (0..1000 x 0..600 SVG viewBox)
 export interface RegionMapNode {
@@ -434,20 +1265,59 @@ export interface RegionMapNode {
 }
 
 export const SINNOH_MAP_NODES: RegionMapNode[] = [
-  { id: 'city_twinleaf', kind: 'city', label: 'Twinleaf Town', sublabel: 'Centro Pokémon & Mart', x: 145, y: 472 },
-  { id: 'node_r201', kind: 'route', label: 'Rota 201', sublabel: 'Prados de Twinleaf', x: 255, y: 458, routeId: 'sinnoh_route_201' },
-  { id: 'node_r202', kind: 'route', label: 'Rota 202', sublabel: 'Caminho de Jubilife', x: 305, y: 372, routeId: 'sinnoh_route_202' },
-  { id: 'node_r203', kind: 'route', label: 'Rota 203', sublabel: 'Colinas de Oreburgh', x: 438, y: 368, routeId: 'sinnoh_route_203' },
-  { id: 'node_gate', kind: 'route', label: 'Oreburgh Gate', sublabel: 'Caverna Mt. Coronet', x: 572, y: 374, routeId: 'sinnoh_oreburgh_gate' },
-  { id: 'city_oreburgh', kind: 'city', label: 'Oreburgh City', sublabel: '1º Ginásio · Centro · Mart', x: 706, y: 382, gymId: 'gym_oreburgh' },
-  { id: 'node_r204', kind: 'route', label: 'Rota 204', sublabel: 'Trilha Norte', x: 305, y: 274, routeId: 'sinnoh_route_204' },
-  { id: 'node_floaroma', kind: 'route', label: 'Floaroma Town', sublabel: 'Prado das Flores', x: 245, y: 192, routeId: 'sinnoh_floaroma_town' },
-  { id: 'node_windworks', kind: 'route', label: 'Valley Windworks', sublabel: 'Usina Eólica', x: 392, y: 186, routeId: 'sinnoh_valley_windworks' },
-  { id: 'node_eterna_forest', kind: 'route', label: 'Eterna Forest', sublabel: 'Bosque Ancestral', x: 530, y: 146, routeId: 'sinnoh_eterna_forest' },
-  { id: 'city_eterna', kind: 'city', label: 'Eterna City', sublabel: '2º Ginásio · Centro · Mart', x: 688, y: 146, gymId: 'gym_eterna' },
+  // Southwest (Twinleaf -> Jubilife -> Oreburgh)
+  { id: 'city_twinleaf', kind: 'city', label: 'Twinleaf', sublabel: 'Centro Pokémon & Mart', x: 144, y: 534 },
+  { id: 'node_r201', kind: 'route', label: 'Rota 201', sublabel: 'Prados de Twinleaf', x: 234, y: 490, routeId: 'sinnoh_route_201' },
+  { id: 'node_r202', kind: 'route', label: 'Rota 202', sublabel: 'Caminho de Jubilife', x: 256, y: 392, routeId: 'sinnoh_route_202' },
+  { id: 'node_r203', kind: 'route', label: 'Rota 203', sublabel: 'Colinas de Oreburgh', x: 344, y: 416, routeId: 'sinnoh_route_203' },
+  { id: 'node_gate', kind: 'route', label: 'Oreburgh Gate', sublabel: 'Caverna Mt. Coronet', x: 422, y: 452, routeId: 'sinnoh_oreburgh_gate' },
+  { id: 'city_oreburgh', kind: 'city', label: 'Oreburgh', sublabel: '1º Ginásio · Roark', x: 468, y: 526, gymId: 'gym_oreburgh' },
+
+  // Northwest (Route 204 -> Floaroma -> Windworks -> Eterna Forest -> Eterna City)
+  { id: 'node_r204', kind: 'route', label: 'Rota 204', sublabel: 'Trilha Norte', x: 256, y: 300, routeId: 'sinnoh_route_204' },
+  { id: 'node_floaroma', kind: 'route', label: 'Floaroma', sublabel: 'Prado das Flores', x: 196, y: 214, routeId: 'sinnoh_floaroma_town' },
+  { id: 'node_windworks', kind: 'route', label: 'Windworks', sublabel: 'Usina Eólica', x: 298, y: 204, routeId: 'sinnoh_valley_windworks' },
+  { id: 'node_eterna_forest', kind: 'route', label: 'Eterna Forest', sublabel: 'Bosque Ancestral', x: 348, y: 126, routeId: 'sinnoh_eterna_forest' },
+  { id: 'city_eterna', kind: 'city', label: 'Eterna', sublabel: '2º Ginásio · Gardenia', x: 448, y: 170, gymId: 'gym_eterna' },
+
+  // Central Corridor (Route 206 -> Mt. Coronet Sul -> Route 215 -> Veilstone City)
+  { id: 'node_r206', kind: 'route', label: 'Rota 206', sublabel: 'Ciclovia & Caverna', x: 446, y: 266, routeId: 'sinnoh_route_206' },
+  { id: 'node_coronet_s', kind: 'route', label: 'Coronet Sul', sublabel: 'Túnel Central', x: 546, y: 286, routeId: 'sinnoh_mt_coronet_south' },
+  { id: 'node_r215', kind: 'route', label: 'Rota 215', sublabel: 'Trilha Chuvosa', x: 672, y: 244, routeId: 'sinnoh_route_215' },
+  { id: 'city_veilstone', kind: 'city', label: 'Veilstone', sublabel: '3º Ginásio · Maylene', x: 798, y: 228, gymId: 'gym_veilstone' },
+
+  // Southeast Marsh (Route 214 -> Great Marsh -> Pastoria City)
+  { id: 'node_r214', kind: 'route', label: 'Rota 214', sublabel: 'Encosta das Ruínas', x: 804, y: 334, routeId: 'sinnoh_route_214' },
+  { id: 'node_great_marsh', kind: 'route', label: 'Great Marsh', sublabel: 'Pântano de Pastoria', x: 778, y: 438, routeId: 'sinnoh_great_marsh' },
+  { id: 'city_pastoria', kind: 'city', label: 'Pastoria', sublabel: '4º Ginásio · Wake', x: 694, y: 520, gymId: 'gym_pastoria' },
+
+  // Central-South (Route 212 -> Lost Tower -> Hearthome City)
+  { id: 'node_r212', kind: 'route', label: 'Rota 212', sublabel: 'Bosque & Mansão', x: 578, y: 520, routeId: 'sinnoh_route_212' },
+  { id: 'node_lost_tower', kind: 'route', label: 'Lost Tower', sublabel: 'Torre Espectral', x: 676, y: 368, routeId: 'sinnoh_lost_tower' },
+  { id: 'city_hearthome', kind: 'city', label: 'Hearthome', sublabel: '5º Ginásio · Fantina', x: 554, y: 384, gymId: 'gym_hearthome' },
+
+  // Far West Port & Steel Mines (Route 218 -> Iron Island -> Canalave City)
+  { id: 'node_r218', kind: 'route', label: 'Rota 218', sublabel: 'Canal de Canalave', x: 162, y: 378, routeId: 'sinnoh_route_218' },
+  { id: 'node_iron_island', kind: 'route', label: 'Iron Island', sublabel: 'Minas de Aço', x: 74, y: 214, routeId: 'sinnoh_iron_island' },
+  { id: 'city_canalave', kind: 'city', label: 'Canalave', sublabel: '6º Ginásio · Byron', x: 66, y: 350, gymId: 'gym_canalave' },
+
+  // Far North Snowfields (Route 216 -> Lake Acuity -> Snowpoint City)
+  { id: 'node_r216', kind: 'route', label: 'Rota 216', sublabel: 'Nevasca do Norte', x: 530, y: 124, routeId: 'sinnoh_route_216' },
+  { id: 'node_lake_acuity', kind: 'route', label: 'Lake Acuity', sublabel: 'Trilha Glacial', x: 530, y: 50, routeId: 'sinnoh_lake_acuity' },
+  { id: 'city_snowpoint', kind: 'city', label: 'Snowpoint', sublabel: '7º Ginásio · Candice', x: 656, y: 50, gymId: 'gym_snowpoint' },
+
+  // Coronet Summit & Eastern Coast (Mt. Coronet Pico -> Route 222 -> Sunyshore City)
+  { id: 'node_coronet_peak', kind: 'route', label: 'Coronet Pico', sublabel: 'Caminho das Lanças', x: 650, y: 146, routeId: 'sinnoh_mt_coronet_summit' },
+  { id: 'node_r222', kind: 'route', label: 'Rota 222', sublabel: 'Costa de Sunyshore', x: 904, y: 412, routeId: 'sinnoh_route_222' },
+  { id: 'city_sunyshore', kind: 'city', label: 'Sunyshore', sublabel: '8º Ginásio · Volkner', x: 924, y: 516, gymId: 'gym_sunyshore' },
+
+  // Pokémon League (Champion Cynthia) & Post-Champion Starter Sanctuary
+  { id: 'city_pokemon_league', kind: 'city', label: 'Liga Pokémon', sublabel: 'Campeã · Cynthia', x: 936, y: 212, gymId: 'gym_champion_cynthia' },
+  { id: 'node_starter_sanctuary', kind: 'route', label: 'Santuário Iniciais', sublabel: 'Iniciais Nv. 5', x: 930, y: 92, routeId: STARTER_SANCTUARY_ROUTE_ID },
 ];
 
 export const SINNOH_MAP_EDGES: Array<[string, string]> = [
+  // Gyms 1–2
   ['city_twinleaf', 'node_r201'],
   ['node_r201', 'node_r202'],
   ['node_r202', 'node_r203'],
@@ -458,6 +1328,36 @@ export const SINNOH_MAP_EDGES: Array<[string, string]> = [
   ['node_floaroma', 'node_windworks'],
   ['node_windworks', 'node_eterna_forest'],
   ['node_eterna_forest', 'city_eterna'],
+  // Gym 3 (Veilstone)
+  ['city_eterna', 'node_r206'],
+  ['node_r206', 'node_coronet_s'],
+  ['node_coronet_s', 'node_r215'],
+  ['node_r215', 'city_veilstone'],
+  // Gym 4 (Pastoria)
+  ['city_veilstone', 'node_r214'],
+  ['node_r214', 'node_great_marsh'],
+  ['node_great_marsh', 'city_pastoria'],
+  // Gym 5 (Hearthome)
+  ['city_pastoria', 'node_r212'],
+  ['node_r212', 'city_hearthome'],
+  ['city_hearthome', 'node_lost_tower'],
+  ['node_lost_tower', 'node_r215'],
+  // Gym 6 (Canalave & Iron Island)
+  ['node_r202', 'node_r218'],
+  ['node_r218', 'city_canalave'],
+  ['city_canalave', 'node_iron_island'],
+  // Gym 7 (Snowpoint)
+  ['city_eterna', 'node_r216'],
+  ['node_r216', 'node_lake_acuity'],
+  ['node_lake_acuity', 'city_snowpoint'],
+  // Gym 8 (Coronet Summit -> Sunyshore)
+  ['city_snowpoint', 'node_coronet_peak'],
+  ['node_coronet_peak', 'node_r215'],
+  ['node_r214', 'node_r222'],
+  ['node_r222', 'city_sunyshore'],
+  // Champion League & Starter Sanctuary
+  ['city_sunyshore', 'city_pokemon_league'],
+  ['city_pokemon_league', 'node_starter_sanctuary'],
 ];
 
 // Badge Case Catalog organized by Region
@@ -471,6 +1371,7 @@ export interface BadgeCatalogEntry {
   leaderName: string;
   type: PokemonType;
   team: TrainerPokemonSpec[];
+  isChampion?: boolean;
 }
 
 export interface RegionBadgeGroup {
@@ -485,7 +1386,7 @@ export const REGION_BADGE_GROUPS: RegionBadgeGroup[] = [
     regionId: 'sinnoh',
     regionName: 'Sinnoh',
     generationLabel: 'Gen IV',
-    badges: SINNOH_GYMS.map((gym) => ({
+    badges: ALL_SINNOH_GYMS.map((gym) => ({
       badgeId: gym.badgeId,
       badgeName: gym.badgeName,
       gymId: gym.id,
@@ -495,21 +1396,153 @@ export const REGION_BADGE_GROUPS: RegionBadgeGroup[] = [
       leaderName: gym.leader.name,
       type: gym.type,
       team: gym.leader.team,
+      isChampion: gym.isChampion,
     })),
   },
-  {
-    regionId: 'kanto',
-    regionName: 'Kanto',
-    generationLabel: 'Gen I (Em breve)',
-    badges: [],
-  },
-  {
-    regionId: 'johto',
-    regionName: 'Johto',
-    generationLabel: 'Gen II (Em breve)',
-    badges: [],
-  },
 ];
+
+/**
+ * Returns only the badge rows for regions the player has actually started/chosen.
+ * When the player finishes a region and selects their next region (e.g. Paldea, Alola, Kanto),
+ * that region's row will be appended dynamically.
+ */
+export function getBadgeGroupsForRegions(unlockedRegionIds: string[]): RegionBadgeGroup[] {
+  const activeIds =
+    unlockedRegionIds && unlockedRegionIds.length > 0 ? unlockedRegionIds : ['sinnoh'];
+  const result: RegionBadgeGroup[] = [];
+  for (const id of activeIds) {
+    const found = REGION_BADGE_GROUPS.find((g) => g.regionId === id);
+    if (found) result.push(found);
+  }
+  return result.length > 0 ? result : REGION_BADGE_GROUPS;
+}
+
+/**
+ * Computes the global trainer ranking score as the exact sum of points across all Gyms/Badges.
+ */
+export function getTotalGymPoints(gymPoints: Record<string, number>): number {
+  let total = 0;
+  for (const val of Object.values(gymPoints)) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+      total += Math.floor(val);
+    }
+  }
+  return total;
+}
+
+export interface MapNodeUnlockHint {
+  title: string;
+  summary: string;
+  steps: Array<{ label: string; done: boolean }>;
+}
+
+/**
+ * Explains exact requirements to unlock any currently disabled route or city on the Region Map.
+ */
+export function getMapNodeUnlockHint(params: {
+  node: RegionMapNode;
+  routeProgress: Record<string, RouteProgressState>;
+  defeatedGymIds: string[];
+}): MapNodeUnlockHint | null {
+  const { node, routeProgress, defeatedGymIds } = params;
+
+  if (node.kind === 'city' && node.gymId) {
+    const gym = getGymById(node.gymId);
+    if (!gym) return null;
+    if (gym.requiredGymIds && gym.requiredGymIds.length > 0) {
+      const earnedCount = gym.requiredGymIds.filter((id) => defeatedGymIds.includes(id)).length;
+      return {
+        title: `Como liberar ${node.label}`,
+        summary: `Conquiste todas as ${gym.requiredGymIds.length} Insígnias de Sinnoh para desafiar ${gym.leader.title} ${gym.leader.name}:`,
+        steps: [
+          {
+            label: `Derrotar todos os Líderes de Ginásio de Sinnoh (${earnedCount}/${gym.requiredGymIds.length})`,
+            done: earnedCount >= gym.requiredGymIds.length,
+          },
+        ],
+      };
+    }
+    const reqRoute = getRouteById(gym.requiredRouteId);
+    const prog = getRouteProgress(routeProgress, reqRoute.id);
+    return {
+      title: `Como liberar ${node.label}`,
+      summary: `Conclua o desafio da ${reqRoute.name} para acessar ${node.label} e o ${gym.name}:`,
+      steps: [
+        {
+          label: `Derrotar selvagens na ${reqRoute.name} (${Math.min(prog.defeated, reqRoute.challenge.defeatWildCount)}/${reqRoute.challenge.defeatWildCount})`,
+          done: prog.defeated >= reqRoute.challenge.defeatWildCount,
+        },
+        {
+          label: `Vencer ${reqRoute.challenge.trainer.title} ${reqRoute.challenge.trainer.name}`,
+          done: prog.trainerDefeated,
+        },
+      ],
+    };
+  }
+
+  if (node.kind === 'route' && node.routeId) {
+    // Check if unlocked by defeating a Gym Leader or the Champion
+    const prereqGym = ALL_SINNOH_GYMS.find((g) => g.unlocksRouteId === node.routeId);
+    if (prereqGym) {
+      const gymBeaten = defeatedGymIds.includes(prereqGym.id);
+      const gymUnlocked = isGymUnlocked(prereqGym, routeProgress, defeatedGymIds);
+      if (prereqGym.isChampion) {
+        const earned = (prereqGym.requiredGymIds ?? []).filter((id) => defeatedGymIds.includes(id)).length;
+        return {
+          title: `Como liberar ${node.label}`,
+          summary: `Torne-se o Campeão de Sinnoh para desbloquear o santuário dos iniciais Nv. 5:`,
+          steps: [
+            {
+              label: `Conquistar as 8 Insígnias de Sinnoh (${earned}/8)`,
+              done: gymUnlocked || gymBeaten,
+            },
+            {
+              label: `Derrotar a Campeã ${prereqGym.leader.name} na Liga Pokémon`,
+              done: gymBeaten,
+            },
+          ],
+        };
+      }
+      const reqRoute = getRouteById(prereqGym.requiredRouteId);
+      return {
+        title: `Como liberar ${node.label}`,
+        summary: `Vença o ${prereqGym.name} em ${prereqGym.city} para desbloquear esta rota:`,
+        steps: [
+          {
+            label: `Concluir o desafio da ${reqRoute.name} (libera ${prereqGym.city})`,
+            done: gymUnlocked || gymBeaten,
+          },
+          {
+            label: `Derrotar o Líder ${prereqGym.leader.name} e conquistar a ${prereqGym.badgeName}`,
+            done: gymBeaten,
+          },
+        ],
+      };
+    }
+
+    // Check if unlocked by completing the previous route's challenge
+    const prereqRoute = SINNOH_ROUTES.find((r) => r.unlocksRouteId === node.routeId);
+    if (prereqRoute) {
+      const prog = getRouteProgress(routeProgress, prereqRoute.id);
+      return {
+        title: `Como liberar ${node.label}`,
+        summary: `Conclua o desafio de progressão da ${prereqRoute.name}:`,
+        steps: [
+          {
+            label: `Derrotar selvagens na ${prereqRoute.name} (${Math.min(prog.defeated, prereqRoute.challenge.defeatWildCount)}/${prereqRoute.challenge.defeatWildCount})`,
+            done: prog.defeated >= prereqRoute.challenge.defeatWildCount,
+          },
+          {
+            label: `Vencer ${prereqRoute.challenge.trainer.title} ${prereqRoute.challenge.trainer.name}`,
+            done: prog.trainerDefeated,
+          },
+        ],
+      };
+    }
+  }
+
+  return null;
+}
 
 export const DEFAULT_ROUTE_ID = SINNOH_ROUTES[0].id;
 
@@ -547,7 +1580,7 @@ export function getGymById(gymId: string): GymDef | undefined {
       : gymId === 'sinnoh_gym_2_eterna'
         ? 'gym_eterna'
         : gymId;
-  return SINNOH_GYMS.find((g) => g.id === normalized);
+  return ALL_SINNOH_GYMS.find((g) => g.id === normalized);
 }
 
 export function getEncounterRoutesForSpecies(
@@ -576,20 +1609,75 @@ export function getRouteProgress(
 }
 
 export function isRouteChallengeComplete(route: RouteDef, progress: RouteProgressState): boolean {
+  if (route.id === STARTER_SANCTUARY_ROUTE_ID) return true;
   return (
     progress.defeated >= route.challenge.defeatWildCount &&
-    progress.caught >= route.challenge.catchWildCount &&
     progress.trainerDefeated
   );
 }
 
 export function isGymUnlocked(
   gym: GymDef,
-  routeProgress: Record<string, RouteProgressState>
+  routeProgress: Record<string, RouteProgressState>,
+  defeatedGymIds: string[] = []
 ): boolean {
+  if (gym.requiredGymIds && gym.requiredGymIds.length > 0) {
+    return gym.requiredGymIds.every((id) => defeatedGymIds.includes(id));
+  }
   const reqRoute = getRouteById(gym.requiredRouteId);
   const prog = getRouteProgress(routeProgress, reqRoute.id);
   return isRouteChallengeComplete(reqRoute, prog);
+}
+
+/**
+ * Identifies the exact next available progression node on the Sinnoh Region Map
+ * (the next unlocked route whose challenge is incomplete, or the next unlocked undefeated Gym / Champion / Starter Sanctuary).
+ */
+export function getNextRecommendedMapNodeId(params: {
+  unlockedRouteIds: string[];
+  routeProgress: Record<string, RouteProgressState>;
+  defeatedGymIds: string[];
+}): string | null {
+  const { unlockedRouteIds, routeProgress, defeatedGymIds } = params;
+
+  // 1. Check standard progression routes in story order for the first unlocked incomplete route
+  const storyRoutes = SINNOH_ROUTES.filter((r) => r.id !== STARTER_SANCTUARY_ROUTE_ID).sort(
+    (a, b) => a.order - b.order
+  );
+  for (const route of storyRoutes) {
+    if (!unlockedRouteIds.includes(route.id)) continue;
+    const prog = getRouteProgress(routeProgress, route.id);
+    if (!isRouteChallengeComplete(route, prog)) {
+      const node = SINNOH_MAP_NODES.find((n) => n.routeId === route.id);
+      if (node) return node.id;
+    }
+  }
+
+  // 2. Check unlocked undefeated Sinnoh Gyms (1..8)
+  for (const gym of SINNOH_GYMS) {
+    if (
+      !defeatedGymIds.includes(gym.id) &&
+      isGymUnlocked(gym, routeProgress, defeatedGymIds)
+    ) {
+      const node = SINNOH_MAP_NODES.find((n) => n.gymId === gym.id);
+      if (node) return node.id;
+    }
+  }
+
+  // 3. Check Champion Cynthia (Liga Pokémon)
+  if (
+    !defeatedGymIds.includes(SINNOH_CHAMPION.id) &&
+    isGymUnlocked(SINNOH_CHAMPION, routeProgress, defeatedGymIds)
+  ) {
+    return 'city_pokemon_league';
+  }
+
+  // 4. Post-Champion Starter Sanctuary
+  if (unlockedRouteIds.includes(STARTER_SANCTUARY_ROUTE_ID)) {
+    return 'node_starter_sanctuary';
+  }
+
+  return null;
 }
 
 export interface GymRematchStatus {
@@ -616,7 +1704,7 @@ export function getGymRematchStatus(params: {
   pokegold: number;
 }): GymRematchStatus {
   const { gym, routeProgress, defeatedGymIds, gymRematchDefeats, pokegold } = params;
-  const unlocked = isGymUnlocked(gym, routeProgress);
+  const unlocked = isGymUnlocked(gym, routeProgress, defeatedGymIds);
   const isRematch = defeatedGymIds.includes(gym.id);
   const defeatsRequired = gym.rematchRequirement.defeatTypeCount;
   const defeatsCurrent = gymRematchDefeats[gym.id] ?? 0;

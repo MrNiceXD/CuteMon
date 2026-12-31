@@ -3,28 +3,40 @@
 import { useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  CloudRain,
   Compass,
+  Crown,
   HeartPulse,
   Lock,
   MapPin,
   ShoppingBag,
+  Snowflake,
+  Sparkles,
+  Sun,
   Swords,
   Trophy,
+  Wind,
   X,
 } from 'lucide-react';
+import { WEATHER_META_PT } from '@/lib/game/abilities';
 import { SPECIES_BY_SLUG, TYPE_COLORS, TYPE_LABELS_PT } from '@/lib/game/data';
 import {
   getEffectiveGymBattleDef,
   getGymById,
   getGymRematchStatus,
+  getMapNodeUnlockHint,
+  getNextRecommendedMapNodeId,
   getRouteById,
   getRouteProgress,
   isGymUnlocked,
   isRouteChallengeComplete,
   POKEMON_CENTER_ROUTE_ID,
   RegionMapNode,
+  SINNOH_GYMS,
   SINNOH_MAP_EDGES,
   SINNOH_MAP_NODES,
+  SINNOH_ROUTES,
+  STARTER_SANCTUARY_ROUTE_ID,
 } from '@/lib/game/routes';
 import {
   RouteProgressState,
@@ -100,7 +112,7 @@ export function RoutesModal({
         } else {
           const gym = getGymById(node.gymId);
           map[node.id] = gym
-            ? isGymUnlocked(gym, routeProgress) ||
+            ? isGymUnlocked(gym, routeProgress, defeatedGymIds) ||
               defeatedGymIds.includes(gym.id) ||
               (gym.unlocksRouteId ? unlockedRouteIds.includes(gym.unlocksRouteId) : false)
             : false;
@@ -109,6 +121,16 @@ export function RoutesModal({
     }
     return map;
   }, [unlockedRouteIds, routeProgress, defeatedGymIds]);
+
+  const nextRecommendedNodeId = useMemo(
+    () =>
+      getNextRecommendedMapNodeId({
+        unlockedRouteIds,
+        routeProgress,
+        defeatedGymIds,
+      }),
+    [unlockedRouteIds, routeProgress, defeatedGymIds]
+  );
 
   const nodesById = useMemo(
     () => Object.fromEntries(SINNOH_MAP_NODES.map((n) => [n.id, n])),
@@ -127,12 +149,24 @@ export function RoutesModal({
       ? getGymById(selectedNode.gymId) ?? null
       : null;
 
+  const hoveredNodeUnlocked = hoveredNode ? Boolean(nodeUnlockMap[hoveredNode.id]) : false;
+
   const hoveredRoute =
     hoveredNode &&
+    hoveredNodeUnlocked &&
     hoveredNode.kind === 'route' &&
     hoveredNode.routeId &&
     visitedRouteIds.includes(hoveredNode.routeId)
       ? getRouteById(hoveredNode.routeId)
+      : null;
+
+  const hoveredLockedHint =
+    hoveredNode && !hoveredNodeUnlocked
+      ? getMapNodeUnlockHint({
+          node: hoveredNode,
+          routeProgress,
+          defeatedGymIds,
+        })
       : null;
 
   return (
@@ -153,7 +187,7 @@ export function RoutesModal({
                 Mapa da Região de Sinnoh
               </h2>
               <p className="text-xs text-[#a7b8ad]">
-                Selecione rotas ou cidades liberadas · Passe o mouse sobre rotas visitadas para ver os Pokémon
+                Passe o mouse em rotas visitadas para ver os Pokémon ou em rotas bloqueadas para ver como desbloquear
               </p>
             </div>
           </div>
@@ -179,11 +213,11 @@ export function RoutesModal({
         </div>
 
         {/* Main Split: Left Illustrated Sinnoh Map / Right Location Details */}
-        <div className="grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[1.45fr_1fr]">
+        <div className="grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[1.62fr_1fr]">
           {/* Interactive Region Map Canvas */}
           <div className="relative flex flex-col overflow-hidden rounded-2xl border border-emerald-400/20 bg-[#0d1c24] shadow-inner">
             <div className="relative aspect-[5/3] w-full select-none overflow-hidden">
-              {/* Illustrated Sinnoh Geography SVG */}
+              {/* Illustrated Full-Sinnoh Geography SVG (All 8 Gyms & 21 Routes) */}
               <svg
                 viewBox="0 0 1000 600"
                 className="h-full w-full"
@@ -191,18 +225,27 @@ export function RoutesModal({
               >
                 <defs>
                   <linearGradient id="sinnohSea" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#0f2940" />
+                    <stop offset="0%" stopColor="#0d263b" />
                     <stop offset="50%" stopColor="#123a54" />
-                    <stop offset="100%" stopColor="#0b2236" />
+                    <stop offset="100%" stopColor="#091e30" />
                   </linearGradient>
                   <linearGradient id="sinnohLand" x1="0" y1="0" x2="0.4" y2="1">
                     <stop offset="0%" stopColor="#2a5738" />
                     <stop offset="55%" stopColor="#356b43" />
-                    <stop offset="100%" stopColor="#2b5a39" />
+                    <stop offset="100%" stopColor="#295637" />
+                  </linearGradient>
+                  <linearGradient id="sinnohSnow" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#dbeafe" />
+                    <stop offset="65%" stopColor="#bae6fd" />
+                    <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0.45" />
+                  </linearGradient>
+                  <linearGradient id="sinnohMarsh" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#1f5446" />
+                    <stop offset="100%" stopColor="#16423a" />
                   </linearGradient>
                   <linearGradient id="coronetGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#94a3b8" />
-                    <stop offset="45%" stopColor="#57534e" />
+                    <stop offset="48%" stopColor="#57534e" />
                     <stop offset="100%" stopColor="#3f3f46" />
                   </linearGradient>
                   <pattern id="seaGrid" width="40" height="40" patternUnits="userSpaceOnUse">
@@ -219,75 +262,137 @@ export function RoutesModal({
                 <rect width="1000" height="600" fill="url(#sinnohSea)" />
                 <rect width="1000" height="600" fill="url(#seaGrid)" />
 
-                {/* Subtle coastline glow */}
+                {/* Iron Island Islet (Far Northwest) */}
                 <path
-                  d="M 75 535 C 52 435, 70 315, 122 225 C 168 145, 275 76, 425 56 C 580 35, 735 66, 855 128 C 930 168, 956 275, 924 392 C 892 500, 785 548, 625 564 C 465 578, 195 585, 75 535 Z"
-                  fill="#1e4d6b"
-                  opacity="0.65"
+                  d="M 38 228 C 34 196, 56 172, 86 176 C 112 180, 118 214, 104 238 C 90 256, 46 254, 38 228 Z"
+                  fill="#475569"
+                  stroke="#94a3b8"
+                  strokeOpacity="0.45"
+                  strokeWidth="3"
                 />
 
-                {/* Sinnoh Main Landmass */}
+                {/* Subtle Coastline Halo */}
                 <path
-                  d="M 96 518 C 76 425, 94 318, 142 235 C 186 160, 286 96, 430 76 C 570 56, 715 86, 832 146 C 902 184, 928 280, 900 384 C 870 486, 770 532, 620 546 C 468 560, 212 565, 96 518 Z"
+                  d="M 42 365 C 32 328, 72 308, 128 318 C 154 244, 178 158, 286 106 C 365 68, 438 88, 488 54 C 520 22, 650 14, 718 44 C 756 64, 754 128, 782 162 C 858 188, 932 288, 962 418 C 974 494, 956 558, 892 566 C 790 578, 636 576, 476 572 C 306 568, 162 582, 102 550 C 78 518, 112 436, 98 398 C 72 392, 48 386, 42 365 Z"
+                  fill="#1e4d6b"
+                  opacity="0.62"
+                />
+
+                {/* Sinnoh Main Landmass (Canalave West -> Snowpoint North -> Sunyshore East) */}
+                <path
+                  d="M 52 360 C 46 334, 82 320, 134 328 C 158 252, 186 170, 292 120 C 370 84, 444 102, 496 66 C 526 32, 646 24, 706 54 C 740 72, 738 136, 768 172 C 844 198, 916 296, 946 420 C 958 490, 940 546, 882 554 C 782 566, 632 564, 478 560 C 312 556, 174 568, 116 538 C 96 510, 126 436, 110 394 C 82 388, 56 382, 52 360 Z"
                   fill="url(#sinnohLand)"
                   stroke="#a7f3d0"
-                  strokeOpacity="0.28"
-                  strokeWidth="4"
+                  strokeOpacity="0.26"
+                  strokeWidth="3.5"
                 />
 
-                {/* Floaroma Flower Fields (around Floaroma Town 245, 192) */}
-                <ellipse cx="245" cy="192" rx="86" ry="52" fill="#4d7c3f" opacity="0.7" />
-                <circle cx="205" cy="176" r="6" fill="#f472b6" opacity="0.75" />
-                <circle cx="228" cy="214" r="5" fill="#fde047" opacity="0.8" />
-                <circle cx="275" cy="172" r="5.5" fill="#fb7185" opacity="0.75" />
-                <circle cx="288" cy="208" r="4.5" fill="#c084fc" opacity="0.75" />
+                {/* Northern Snowfields & Snowpoint Tundra (Route 216, Lake Acuity, Snowpoint) */}
+                <path
+                  d="M 480 128 C 482 72, 514 34, 598 30 C 674 26, 728 50, 724 102 C 720 144, 672 162, 600 162 C 528 162, 478 158, 480 128 Z"
+                  fill="url(#sinnohSnow)"
+                  opacity="0.72"
+                />
 
-                {/* Eterna Forest Dark Canopy (around Eterna Forest 530, 146) */}
-                <ellipse cx="530" cy="150" rx="105" ry="56" fill="#14532d" opacity="0.78" />
-                <circle cx="485" cy="146" r="24" fill="#166534" opacity="0.85" />
-                <circle cx="532" cy="130" r="28" fill="#15803d" opacity="0.8" />
-                <circle cx="578" cy="154" r="24" fill="#166534" opacity="0.85" />
-
-                {/* Lake Verity (North-West of Twinleaf / Route 201) */}
+                {/* Lake Acuity (Frozen Glacial Lake) */}
                 <ellipse
-                  cx="168"
-                  cy="388"
-                  rx="36"
-                  ry="24"
+                  cx="578"
+                  cy="62"
+                  rx="24"
+                  ry="14"
+                  fill="#0284c7"
+                  stroke="#e0f2fe"
+                  strokeWidth="2"
+                  opacity="0.9"
+                />
+
+                {/* Floaroma Flower Fields */}
+                <ellipse cx="204" cy="216" rx="54" ry="34" fill="#4d7c3f" opacity="0.74" />
+                <circle cx="176" cy="204" r="4.5" fill="#f472b6" opacity="0.82" />
+                <circle cx="196" cy="234" r="4" fill="#fde047" opacity="0.85" />
+                <circle cx="228" cy="198" r="4.5" fill="#fb7185" opacity="0.8" />
+                <circle cx="238" cy="226" r="3.8" fill="#c084fc" opacity="0.8" />
+
+                {/* Eterna Forest Dark Canopy */}
+                <ellipse cx="352" cy="134" rx="64" ry="36" fill="#14532d" opacity="0.82" />
+                <circle cx="322" cy="132" r="18" fill="#166534" opacity="0.85" />
+                <circle cx="356" cy="120" r="20" fill="#15803d" opacity="0.82" />
+                <circle cx="384" cy="136" r="17" fill="#166534" opacity="0.85" />
+
+                {/* Lake Verity (Near Twinleaf / Route 201) */}
+                <ellipse
+                  cx="154"
+                  cy="452"
+                  rx="26"
+                  ry="16"
                   fill="#0284c7"
                   stroke="#7dd3fc"
-                  strokeWidth="2.5"
+                  strokeWidth="2"
                   opacity="0.88"
                 />
-                <circle cx="168" cy="388" r="7" fill="#34d399" opacity="0.85" />
+                <circle cx="154" cy="452" r="5" fill="#34d399" opacity="0.85" />
 
-                {/* Valley Windworks River (passes near Windworks 392, 186) */}
+                {/* Lake Valor (East of Route 214 / Veilstone) */}
+                <ellipse
+                  cx="860"
+                  cy="322"
+                  rx="24"
+                  ry="16"
+                  fill="#0284c7"
+                  stroke="#7dd3fc"
+                  strokeWidth="2"
+                  opacity="0.88"
+                />
+                <circle cx="860" cy="322" r="5" fill="#34d399" opacity="0.85" />
+
+                {/* Great Marsh Wetlands (Pastoria Southeast) */}
+                <ellipse cx="754" cy="466" rx="84" ry="58" fill="url(#sinnohMarsh)" opacity="0.82" />
+                <ellipse cx="742" cy="454" rx="22" ry="11" fill="#0e7490" opacity="0.52" />
+                <ellipse cx="786" cy="480" rx="18" ry="10" fill="#0e7490" opacity="0.52" />
+
+                {/* Sunyshore Sandy Solar Coastline (Far Southeast) */}
                 <path
-                  d="M 412 120 C 425 185, 445 245, 495 290 C 540 330, 610 315, 660 285"
-                  fill="none"
-                  stroke="#38bdf8"
-                  strokeWidth="12"
-                  strokeLinecap="round"
-                  opacity="0.48"
+                  d="M 870 388 C 908 386, 944 426, 948 486 C 950 532, 922 552, 876 550 C 864 514, 862 436, 870 388 Z"
+                  fill="#ca8a04"
+                  opacity="0.28"
                 />
 
-                {/* Mt. Coronet Rocky Mountain Spine (East of Oreburgh & Eterna) */}
-                <g opacity="0.9">
-                  <polygon points="758,430 818,300 882,430" fill="url(#coronetGrad)" />
-                  <polygon points="798,342 818,300 838,342 825,335 818,346 809,335" fill="#e2e8f0" />
-                  <polygon points="742,272 792,168 846,272" fill="#475569" />
-                  <polygon points="776,200 792,168 808,200" fill="#cbd5e1" opacity="0.85" />
-                  <polygon points="560,478 608,392 658,478" fill="#52525b" />
+                {/* Central Mt. Coronet Spine (Dividing West & East Sinnoh!) */}
+                <g opacity="0.88">
+                  <polygon points="578,248 616,162 656,248" fill="url(#coronetGrad)" />
+                  <polygon points="602,192 616,162 630,192 621,186 616,195 610,186" fill="#e2e8f0" />
+                  <polygon points="516,324 562,226 608,324" fill="url(#coronetGrad)" />
+                  <polygon points="546,260 562,226 578,260 568,254 562,264 555,254" fill="#cbd5e1" opacity="0.85" />
+                  <polygon points="468,368 506,294 544,368" fill="#52525b" />
                 </g>
 
-                {/* Region Watermark Label */}
+                {/* Pokémon League Island (Far East) */}
+                <path
+                  d="M 894 214 C 892 184, 916 168, 946 172 C 974 176, 984 206, 974 234 C 962 256, 902 250, 894 214 Z"
+                  fill="#44403c"
+                  stroke="#facc15"
+                  strokeOpacity="0.45"
+                  strokeWidth="3"
+                />
+
+                {/* Starter Sanctuary Isle (Far Northeast) */}
+                <path
+                  d="M 888 94 C 886 64, 912 46, 944 50 C 972 54, 980 86, 968 114 C 954 136, 896 130, 888 94 Z"
+                  fill="#1f6340"
+                  stroke="#4ade80"
+                  strokeOpacity="0.55"
+                  strokeWidth="3"
+                />
+                <circle cx="930" cy="92" r="22" fill="#4ade80" opacity="0.16" />
+
+                {/* Region Watermark Label in Open North Sea */}
                 <text
-                  x="760"
-                  y="88"
-                  fill="rgba(254, 243, 199, 0.28)"
-                  fontSize="26"
+                  x="756"
+                  y="78"
+                  fill="rgba(254, 243, 199, 0.24)"
+                  fontSize="22"
                   fontWeight="800"
-                  letterSpacing="8"
+                  letterSpacing="6"
                 >
                   SINNOH
                 </text>
@@ -306,10 +411,10 @@ export function RoutesModal({
                         x2={b.x}
                         y2={b.y}
                         stroke={unlockedEdge ? '#fef08a' : '#475569'}
-                        strokeWidth={unlockedEdge ? 7 : 5}
-                        strokeDasharray={unlockedEdge ? 'none' : '10 8'}
+                        strokeWidth={unlockedEdge ? 5.5 : 4}
+                        strokeDasharray={unlockedEdge ? 'none' : '8 7'}
                         strokeLinecap="round"
-                        opacity={unlockedEdge ? 0.88 : 0.48}
+                        opacity={unlockedEdge ? 0.85 : 0.45}
                       />
                       {unlockedEdge && (
                         <line
@@ -318,9 +423,9 @@ export function RoutesModal({
                           x2={b.x}
                           y2={b.y}
                           stroke="#854d0e"
-                          strokeWidth="2"
-                          strokeDasharray="6 6"
-                          opacity="0.55"
+                          strokeWidth="1.6"
+                          strokeDasharray="5 5"
+                          opacity="0.52"
                         />
                       )}
                     </g>
@@ -332,92 +437,126 @@ export function RoutesModal({
               {SINNOH_MAP_NODES.map((node) => {
                 const isUnlocked = Boolean(nodeUnlockMap[node.id]);
                 const isSelected = selectedNode.id === node.id;
+                const isNextRecommended = node.id === nextRecommendedNodeId;
                 const isCurrent =
                   (node.kind === 'route' && node.routeId === currentRouteId) ||
                   (node.id === 'city_twinleaf' && currentRouteId === POKEMON_CENTER_ROUTE_ID);
                 const isCity = node.kind === 'city';
                 const gymDef = node.gymId ? getGymById(node.gymId) : undefined;
+                const isChampionNode = Boolean(gymDef?.isChampion);
+                const isSanctuaryNode = node.routeId === STARTER_SANCTUARY_ROUTE_ID;
                 const badgeEarned = gymDef ? defeatedGymIds.includes(gymDef.id) : false;
                 const leftPct = (node.x / 1000) * 100;
                 const topPct = (node.y / 600) * 100;
 
                 return (
-                  <button
+                  <div
                     key={node.id}
-                    type="button"
-                    disabled={!isUnlocked}
-                    onClick={() => {
-                      if (!isUnlocked) return;
-                      setSelectedNodeId(node.id);
-                    }}
-                    onMouseEnter={() => {
-                      if (isUnlocked) setHoveredNodeId(node.id);
-                    }}
-                    onMouseLeave={() => {
-                      setHoveredNodeId((prev) => (prev === node.id ? null : prev));
-                    }}
+                    onMouseEnter={() => setHoveredNodeId(node.id)}
+                    onMouseLeave={() =>
+                      setHoveredNodeId((prev) => (prev === node.id ? null : prev))
+                    }
                     style={{
                       left: `${leftPct}%`,
                       top: `${topPct}%`,
                     }}
-                    aria-label={`${node.label}${isUnlocked ? '' : ' (bloqueada)'}`}
-                    data-map-node={node.id}
-                    data-unlocked={isUnlocked ? 'true' : 'false'}
-                    className={`group absolute -translate-x-1/2 -translate-y-1/2 transition-transform duration-150 focus:outline-none ${
-                      isUnlocked
-                        ? 'cursor-pointer hover:z-20 hover:scale-110'
-                        : 'cursor-not-allowed opacity-55 grayscale'
-                    } ${isSelected ? 'z-20 scale-110' : 'z-10'}`}
+                    data-map-node-wrap={node.id}
+                    data-next-recommended={isNextRecommended ? 'true' : 'false'}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 transition-transform duration-150 ${
+                      isUnlocked ? 'hover:z-30 hover:scale-110' : 'hover:z-20'
+                    } ${isSelected || isNextRecommended ? 'z-20' : 'z-10'} ${
+                      isSelected ? 'scale-110' : ''
+                    }`}
                   >
-                    <div
-                      className={`relative mx-auto flex items-center justify-center shadow-lg transition ${
-                        isCity
-                          ? 'h-11 w-11 rounded-xl border-2'
-                          : 'h-8 w-8 rounded-full border-2'
-                      } ${
-                        !isUnlocked
-                          ? 'border-slate-500 bg-slate-800/90 text-slate-400'
-                          : isSelected
-                            ? 'border-[#fef08a] bg-[#eab308] text-[#111827] ring-4 ring-[#eab308]/35'
-                            : isCity
-                              ? 'border-amber-300/90 bg-[#1a2e22] text-amber-200'
-                              : 'border-emerald-300/90 bg-[#132a1d] text-emerald-200'
+                    <button
+                      type="button"
+                      disabled={!isUnlocked}
+                      onClick={() => {
+                        if (!isUnlocked) return;
+                        setSelectedNodeId(node.id);
+                      }}
+                      aria-label={`${node.label}${isNextRecommended ? ' (próxima rota recomendada)' : ''}${isUnlocked ? '' : ' (bloqueada)'}`}
+                      data-map-node={node.id}
+                      data-unlocked={isUnlocked ? 'true' : 'false'}
+                      className={`group relative flex flex-col items-center focus:outline-none ${
+                        isUnlocked
+                          ? 'cursor-pointer'
+                          : 'cursor-not-allowed opacity-60 grayscale'
                       }`}
                     >
-                      {!isUnlocked ? (
-                        <Lock className="h-3.5 w-3.5" />
-                      ) : isCity && gymDef ? (
-                        <BadgeSprite
-                          badgeId={gymDef.badgeId}
-                          size={26}
-                          className={badgeEarned ? '' : 'opacity-70'}
-                        />
-                      ) : isCity ? (
-                        <HeartPulse className="h-5 w-5 text-rose-400" />
-                      ) : (
-                        <MapPin className="h-4 w-4" />
-                      )}
-
-                      {isCurrent && (
-                        <span className="absolute -top-1.5 -right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-rose-500 ring-2 ring-[#0d1c24]">
-                          <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                      {isNextRecommended && isUnlocked && (
+                        <span
+                          data-testid="map-next-route-indicator"
+                          className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#fef08a] bg-[#eab308] px-1.5 py-px text-[8px] font-black tracking-wider text-[#111827] shadow-lg animate-bounce"
+                        >
+                          PRÓXIMA
                         </span>
                       )}
-                    </div>
 
-                    {/* Clean Compact Map Label */}
-                    <div
-                      className={`mt-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] font-bold shadow ${
-                        !isUnlocked
-                          ? 'border-slate-600/60 bg-slate-900/90 text-slate-400'
-                          : isSelected
-                            ? 'border-[#eab308] bg-[#1a251e] text-[#fef08a]'
-                            : 'border-white/15 bg-[#0e1712]/90 text-[#f6f1e3]'
-                      }`}
-                    >
-                      {node.label}
-                    </div>
-                  </button>
+                      <div
+                        className={`relative mx-auto flex items-center justify-center shadow-lg transition ${
+                          isCity
+                            ? 'h-8 w-8 rounded-lg border-2'
+                            : 'h-6 w-6 rounded-full border-2'
+                        } ${
+                          !isUnlocked
+                            ? 'border-slate-500 bg-slate-800/90 text-slate-400'
+                            : isSelected
+                              ? 'border-[#fef08a] bg-[#eab308] text-[#111827] ring-3 ring-[#eab308]/35'
+                              : isChampionNode
+                                ? 'border-[#fde047] bg-[#2f230e] text-[#fde047]'
+                                : isSanctuaryNode
+                                  ? 'border-[#86efac] bg-[#143524] text-[#86efac]'
+                                  : isCity
+                                    ? 'border-amber-300/90 bg-[#1a2e22] text-amber-200'
+                                    : 'border-emerald-300/90 bg-[#132a1d] text-emerald-200'
+                        }`}
+                      >
+                        {isNextRecommended && isUnlocked && (
+                          <span className="pointer-events-none absolute -inset-1.5 rounded-full border-2 border-[#facc15] animate-ping opacity-75" />
+                        )}
+
+                        {!isUnlocked ? (
+                          <Lock className="h-3 w-3" />
+                        ) : isChampionNode ? (
+                          <Crown className="h-4 w-4 text-[#fde047]" />
+                        ) : isCity && gymDef ? (
+                          <BadgeSprite
+                            badgeId={gymDef.badgeId}
+                            size={20}
+                            className={badgeEarned ? '' : 'opacity-70'}
+                          />
+                        ) : isCity ? (
+                          <HeartPulse className="h-4 w-4 text-rose-400" />
+                        ) : isSanctuaryNode ? (
+                          <Sparkles className="h-3.5 w-3.5 text-[#86efac]" />
+                        ) : (
+                          <MapPin className="h-3 w-3" />
+                        )}
+
+                        {isCurrent && (
+                          <span className="absolute -top-1 -right-1 flex h-3 w-3 items-center justify-center rounded-full bg-rose-500 ring-2 ring-[#0d1c24]">
+                            <span className="h-1 w-1 rounded-full bg-white" />
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Clean Compact Map Label */}
+                      <div
+                        className={`mt-0.5 whitespace-nowrap rounded border px-1 py-px text-[9px] leading-tight font-bold shadow ${
+                          !isUnlocked
+                            ? 'border-slate-600/60 bg-slate-900/92 text-slate-400'
+                            : isNextRecommended
+                              ? 'border-[#facc15] bg-[#2a220c]/95 text-[#fef08a]'
+                              : isSelected
+                                ? 'border-[#eab308] bg-[#1a251e] text-[#fef08a]'
+                                : 'border-white/15 bg-[#0e1712]/92 text-[#f6f1e3]'
+                        }`}
+                      >
+                        {node.label}
+                      </div>
+                    </button>
+                  </div>
                 );
               })}
 
@@ -435,13 +574,26 @@ export function RoutesModal({
                   data-testid="route-hover-popup"
                   className="pointer-events-none absolute z-30 w-64 -translate-x-1/2 rounded-xl border border-[#eab308]/45 bg-[#0e1712]/95 p-3 shadow-2xl backdrop-blur-md"
                 >
-                  <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5">
-                    <span className="text-xs font-bold text-[#fef3c7]">
+                  <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5 gap-2">
+                    <span className="text-xs font-bold text-[#fef3c7] truncate">
                       {hoveredRoute.name}
                     </span>
-                    <span className="text-[11px] font-semibold text-emerald-300 tabular-nums">
-                      Nv. {hoveredRoute.minLevel}–{hoveredRoute.maxLevel}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {hoveredRoute.weather && hoveredRoute.weather !== 'none' && (
+                        <span
+                          className="rounded px-1.5 py-0.5 text-[9px] font-bold"
+                          style={{
+                            backgroundColor: WEATHER_META_PT[hoveredRoute.weather].bgColor,
+                            color: WEATHER_META_PT[hoveredRoute.weather].color,
+                          }}
+                        >
+                          {WEATHER_META_PT[hoveredRoute.weather].shortLabel}
+                        </span>
+                      )}
+                      <span className="text-[11px] font-semibold text-emerald-300 tabular-nums">
+                        Nv. {hoveredRoute.minLevel}–{hoveredRoute.maxLevel}
+                      </span>
+                    </div>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     {hoveredRoute.encounters.map((enc) => {
@@ -474,11 +626,65 @@ export function RoutesModal({
                 </div>
                 );
               })()}
+
+              {/* Custom Dark Hover Popup for LOCKED Routes & Cities (Exact Unlock Requirements!) */}
+              {hoveredNode && hoveredLockedHint && (() => {
+                const leftPct = (hoveredNode.x / 1000) * 100;
+                const topPct = (hoveredNode.y / 600) * 100;
+                const showAbove = topPct > 55;
+                return (
+                  <div
+                    style={{
+                      left: `${Math.min(Math.max(leftPct, 23), 76)}%`,
+                      top: `${showAbove ? Math.max(6, topPct - 34) : Math.min(62, topPct + 14)}%`,
+                    }}
+                    data-testid="route-locked-popup"
+                    className="pointer-events-none absolute z-30 w-72 -translate-x-1/2 rounded-xl border border-amber-400/45 bg-[#0e1712]/96 p-3 shadow-2xl backdrop-blur-md"
+                  >
+                    <div className="mb-1.5 flex items-center gap-1.5 border-b border-white/10 pb-1.5">
+                      <Lock className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                      <span className="text-xs font-extrabold text-[#fef3c7]">
+                        {hoveredLockedHint.title}
+                      </span>
+                    </div>
+                    <p className="mb-2 text-[11px] text-[#cbd5ce] leading-snug">
+                      {hoveredLockedHint.summary}
+                    </p>
+                    <div className="space-y-1">
+                      {hoveredLockedHint.steps.map((step, i) => (
+                        <div
+                          key={i}
+                          className="flex items-start gap-1.5 text-[11px] leading-snug"
+                        >
+                          <span
+                            className={`mt-0.5 font-bold shrink-0 ${
+                              step.done ? 'text-emerald-400' : 'text-amber-300'
+                            }`}
+                          >
+                            {step.done ? '✓' : '•'}
+                          </span>
+                          <span
+                            className={
+                              step.done ? 'text-emerald-300 line-through opacity-80' : 'text-[#f6f1e3]'
+                            }
+                          >
+                            {step.label}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Map Legend Footer */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#101a14] px-4 py-2.5 text-[11px] text-[#a7b8ad]">
-              <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center gap-3.5">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#facc15] ring-2 ring-[#facc15]/40" />
+                  Próxima rota
+                </span>
                 <span className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
                   Rota liberada
@@ -496,9 +702,8 @@ export function RoutesModal({
                   Sua posição
                 </span>
               </div>
-              <span className="text-amber-200/80">
-                {unlockedRouteIds.length}{' '}
-                {unlockedRouteIds.length === 1 ? 'rota desbloqueada' : 'rotas desbloqueadas'}
+              <span className="text-amber-200/85 tabular-nums">
+                {unlockedRouteIds.length}/{SINNOH_ROUTES.length} rotas · {defeatedGymIds.filter((id) => SINNOH_GYMS.some((g) => g.id === id)).length}/{SINNOH_GYMS.length} ginásios
               </span>
             </div>
           </div>
@@ -509,8 +714,27 @@ export function RoutesModal({
               <>
                 <div className="flex items-start justify-between gap-2 border-b border-white/10 pb-3">
                   <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-                      Rota de Sinnoh · Nv. {selectedRoute.minLevel}–{selectedRoute.maxLevel}
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                      <span>
+                        {selectedRoute.id === STARTER_SANCTUARY_ROUTE_ID
+                          ? 'Área Especial · Nv. 5'
+                          : `Rota de Sinnoh · Nv. ${selectedRoute.minLevel}–${selectedRoute.maxLevel}`}
+                      </span>
+                      {selectedRoute.weather && selectedRoute.weather !== 'none' && (
+                        <span
+                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold normal-case"
+                          style={{
+                            backgroundColor: WEATHER_META_PT[selectedRoute.weather].bgColor,
+                            color: WEATHER_META_PT[selectedRoute.weather].color,
+                          }}
+                        >
+                          {selectedRoute.weather === 'sun' && <Sun className="h-3 w-3" />}
+                          {selectedRoute.weather === 'rain' && <CloudRain className="h-3 w-3" />}
+                          {selectedRoute.weather === 'sandstorm' && <Wind className="h-3 w-3" />}
+                          {selectedRoute.weather === 'hail' && <Snowflake className="h-3 w-3" />}
+                          {WEATHER_META_PT[selectedRoute.weather].name}
+                        </span>
+                      )}
                     </div>
                     <h3 className="text-lg font-extrabold text-[#fef3c7]">
                       {selectedRoute.name}
@@ -574,7 +798,7 @@ export function RoutesModal({
                 {(() => {
                   const prog = getRouteProgress(routeProgress, selectedRoute.id);
                   const complete = isRouteChallengeComplete(selectedRoute, prog);
-                  const { defeatWildCount, catchWildCount, trainer } = selectedRoute.challenge;
+                  const { defeatWildCount, trainer } = selectedRoute.challenge;
                   return (
                     <div className="mt-auto rounded-xl border border-white/10 bg-black/25 p-3">
                       <div className="mb-2 flex items-center justify-between">
@@ -599,18 +823,6 @@ export function RoutesModal({
                             }`}
                           >
                             {Math.min(prog.defeated, defeatWildCount)}/{defeatWildCount}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-[#cbd5ce]">
-                          <span>Capturar selvagens na rota</span>
-                          <span
-                            className={`font-bold tabular-nums ${
-                              prog.caught >= catchWildCount
-                                ? 'text-emerald-300'
-                                : 'text-amber-200'
-                            }`}
-                          >
-                            {Math.min(prog.caught, catchWildCount)}/{catchWildCount}
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-[#cbd5ce]">
@@ -649,14 +861,17 @@ export function RoutesModal({
             {selectedNode.kind === 'city' && (
               <>
                 <div className="border-b border-white/10 pb-3">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                    Cidade de Sinnoh
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                    {selectedGym?.isChampion && <Crown className="h-3.5 w-3.5 text-[#fde047]" />}
+                    {selectedGym?.isChampion ? 'Liga Pokémon de Sinnoh' : 'Cidade de Sinnoh'}
                   </div>
                   <h3 className="text-lg font-extrabold text-[#fef3c7]">
                     {selectedNode.label}
                   </h3>
                   <p className="text-xs text-[#a7b8ad]">
-                    Acesse o Centro Pokémon, o Poké Mart ou desafie o Ginásio local.
+                    {selectedGym?.isChampion
+                      ? 'Enfrente a Campeã de Sinnoh para liberar o Santuário dos Iniciais (Nv. 5)!'
+                      : 'Acesse o Centro Pokémon, o Poké Mart ou desafie o Ginásio local.'}
                   </p>
                 </div>
 
@@ -725,7 +940,7 @@ export function RoutesModal({
                               </span>
                             </div>
                             <div className="text-xs text-[#cbd5ce]">
-                              Líder {selectedGym.leader.name} · {selectedGym.badgeName}
+                              {selectedGym.isChampion ? 'Campeã' : 'Líder'} {selectedGym.leader.name} · {selectedGym.badgeName}
                             </div>
                             <div className="text-[11px] text-amber-300/90 tabular-nums">
                               Vitórias: {clearCount} · +1 pt vitória / -1 pt derrota

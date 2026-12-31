@@ -1,5 +1,5 @@
-import { getEvolutionChain, MOVES, SPECIES_BY_SLUG } from './data';
-import { RngFn } from './mechanics';
+import { getEvolutionChain, MOVES, SPECIES_BY_SLUG, TYPE_COLORS, TYPE_LABELS_PT } from './data';
+import { RngFn, STATUS_META_PT } from './mechanics';
 import {
   BallType,
   BattleItemDef,
@@ -19,7 +19,7 @@ export const EVOLUTION_STONES: Record<EvolutionStoneId, EvolutionStoneDef> = {
   thunder_stone: {
     id: 'thunder_stone',
     name: 'Pedra do Trovão',
-    description: 'Evolui Pokémon Elétricos especiais como Pikachu → Raichu. (Drop 0,01% de Elétrico)',
+    description: 'Evolui Pokémon Elétricos especiais como Pikachu → Raichu e Magneton → Magnezone. (Drop 0,01% de Elétrico)',
     dropTypes: ['electric'],
     color: '#facc15',
   },
@@ -61,22 +61,22 @@ export const EVOLUTION_STONES: Record<EvolutionStoneId, EvolutionStoneDef> = {
   dusk_stone: {
     id: 'dusk_stone',
     name: 'Pedra do Crepúsculo',
-    description: 'Evolui Pokémon sombrios como Murkrow → Honchkrow. (Drop 0,01% de Noturno/Fantasma)',
+    description: 'Evolui Pokémon sombrios como Murkrow, Misdreavus e Dusclops. (Drop 0,01% de Noturno/Fantasma)',
     dropTypes: ['dark', 'ghost'],
     color: '#a855f7',
   },
   ice_stone: {
     id: 'ice_stone',
     name: 'Pedra do Gelo',
-    description: 'Cristal gélido para evoluções de Gelo. (Drop 0,01% de Gelo)',
+    description: 'Cristal gélido para evoluções como Sneasel → Weavile e Snorunt → Froslass. (Drop 0,01% de Gelo)',
     dropTypes: ['ice'],
     color: '#67e8f9',
   },
   link_stone: {
     id: 'link_stone',
-    name: 'Pedra de Conexão',
-    description: 'Evolui Pokémon de troca (Kadabra, Graveler, Haunter, Onix). (Drop 0,01% de Pedra/Terra/Psíquico/Fantasma/Aço/Lutador)',
-    dropTypes: ['rock', 'ground', 'psychic', 'ghost', 'steel', 'fighting'],
+    name: 'Pedra do Elo',
+    description: 'Evolui Pokémon de troca (Kadabra, Graveler, Haunter, Onix, Machoke, Rhydon, Scyther, Electabuzz). (Drop 0,01%)',
+    dropTypes: ['rock', 'ground', 'psychic', 'ghost', 'steel', 'fighting', 'electric', 'bug'],
     color: '#2dd4bf',
   },
 };
@@ -112,13 +112,15 @@ export function createEmptyEvolutionStones(): Record<EvolutionStoneId, number> {
  */
 export function rollEvolutionStoneDrop(
   defeatedTypes: PokemonType[],
-  rng: RngFn = Math.random
+  rng: RngFn = Math.random,
+  chanceMultiplier = 1
 ): EvolutionStoneId | null {
   const candidates = EVOLUTION_STONE_ORDER.filter((stoneId) =>
     EVOLUTION_STONES[stoneId].dropTypes.some((t) => defeatedTypes.includes(t))
   );
   if (candidates.length === 0) return null;
-  if (rng() >= EVOLUTION_STONE_DROP_CHANCE) return null;
+  const effectiveChance = EVOLUTION_STONE_DROP_CHANCE * Math.max(0, chanceMultiplier);
+  if (rng() >= effectiveChance) return null;
   const idx = Math.floor(rng() * candidates.length) % candidates.length;
   return candidates[idx];
 }
@@ -146,34 +148,84 @@ export const TM_LIST: TmDef[] = [
   { id: 'tm20_trailblaze', code: 'TM20', moveId: 'trailblaze', type: 'grass', generation: 9, genLabel: 'Gen IX' },
   { id: 'tm111_seed_bomb', code: 'TM111', moveId: 'seed_bomb', type: 'grass', generation: 9, genLabel: 'Gen IX' },
 
-  // Extra multi-type TMs
+  // FIGHTING TMs (Maylene — Gen III – Gen IX)
+  { id: 'tm31_brick_break', code: 'TM31', moveId: 'brick_break', type: 'fighting', generation: 3, genLabel: 'Gen III' },
+  { id: 'tm60_drain_punch', code: 'TM60', moveId: 'drain_punch', type: 'fighting', generation: 4, genLabel: 'Gen IV' },
+  { id: 'tm52_focus_blast', code: 'TM52', moveId: 'focus_blast', type: 'fighting', generation: 4, genLabel: 'Gen IV' },
+  { id: 'tm47_low_sweep', code: 'TM47', moveId: 'low_sweep', type: 'fighting', generation: 5, genLabel: 'Gen V' },
+  { id: 'tm112_aura_sphere', code: 'TM112', moveId: 'aura_sphere', type: 'fighting', generation: 9, genLabel: 'Gen IX' },
+  { id: 'tm167_close_combat', code: 'TM167', moveId: 'close_combat', type: 'fighting', generation: 9, genLabel: 'Gen IX' },
+
+  // WATER TMs (Crasher Wake — Gen III – Gen IX)
+  { id: 'tm03_water_pulse', code: 'TM03', moveId: 'water_pulse', type: 'water', generation: 3, genLabel: 'Gen III' },
+  { id: 'tm55_brine', code: 'TM55', moveId: 'brine', type: 'water', generation: 4, genLabel: 'Gen IV' },
+  { id: 'tm55_scald', code: 'TM55', moveId: 'scald', type: 'water', generation: 5, genLabel: 'Gen V' },
+  { id: 'tm98_liquidation', code: 'TM98', moveId: 'liquidation', type: 'water', generation: 8, genLabel: 'Gen VIII' },
+  { id: 'tm22_chilling_water', code: 'TM22', moveId: 'chilling_water', type: 'water', generation: 9, genLabel: 'Gen IX' },
+  { id: 'tm142_hydro_pump', code: 'TM142', moveId: 'hydro_pump', type: 'water', generation: 9, genLabel: 'Gen IX' },
+
+  // GHOST TMs (Fantina — Gen II – Gen IX)
+  { id: 'tm30_shadow_ball', code: 'TM30', moveId: 'shadow_ball', type: 'ghost', generation: 2, genLabel: 'Gen II' },
+  { id: 'tm65_shadow_claw', code: 'TM65', moveId: 'shadow_claw', type: 'ghost', generation: 4, genLabel: 'Gen IV' },
+  { id: 'tm61_ominous_wind', code: 'TM61', moveId: 'ominous_wind', type: 'ghost', generation: 4, genLabel: 'Gen IV' },
+  { id: 'tm77_hex', code: 'TM77', moveId: 'hex', type: 'ghost', generation: 8, genLabel: 'Gen VIII' },
+  { id: 'tm86_phantom_force', code: 'TM86', moveId: 'phantom_force', type: 'ghost', generation: 8, genLabel: 'Gen VIII' },
+  { id: 'tm198_poltergeist', code: 'TM198', moveId: 'poltergeist', type: 'ghost', generation: 9, genLabel: 'Gen IX' },
+
+  // STEEL TMs (Byron — Gen II – Gen IX)
+  { id: 'tm47_steel_wing', code: 'TM47', moveId: 'steel_wing', type: 'steel', generation: 2, genLabel: 'Gen II' },
+  { id: 'tm23_iron_tail', code: 'TM23', moveId: 'iron_tail', type: 'steel', generation: 3, genLabel: 'Gen III' },
+  { id: 'tm91_flash_cannon', code: 'TM91', moveId: 'flash_cannon', type: 'steel', generation: 4, genLabel: 'Gen IV' },
+  { id: 'tm74_gyro_ball', code: 'TM74', moveId: 'gyro_ball', type: 'steel', generation: 4, genLabel: 'Gen IV' },
+  { id: 'tm67_smart_strike', code: 'TM67', moveId: 'smart_strike', type: 'steel', generation: 7, genLabel: 'Gen VII' },
+  { id: 'tm99_iron_head', code: 'TM99', moveId: 'iron_head', type: 'steel', generation: 9, genLabel: 'Gen IX' },
+  { id: 'tm121_heavy_slam', code: 'TM121', moveId: 'heavy_slam', type: 'steel', generation: 9, genLabel: 'Gen IX' },
+
+  // ICE TMs (Candice — Gen I – Gen IX)
+  { id: 'tm13_ice_beam', code: 'TM13', moveId: 'ice_beam', type: 'ice', generation: 1, genLabel: 'Gen I' },
+  { id: 'tm14_blizzard', code: 'TM14', moveId: 'blizzard', type: 'ice', generation: 1, genLabel: 'Gen I' },
+  { id: 'tm16_icy_wind', code: 'TM16', moveId: 'icy_wind', type: 'ice', generation: 2, genLabel: 'Gen II' },
+  { id: 'tm72_avalanche', code: 'TM72', moveId: 'avalanche', type: 'ice', generation: 4, genLabel: 'Gen IV' },
+  { id: 'tm67_ice_punch', code: 'TM67', moveId: 'ice_punch', type: 'ice', generation: 8, genLabel: 'Gen VIII' },
+  { id: 'tm10_ice_fang', code: 'TM10', moveId: 'ice_fang', type: 'ice', generation: 9, genLabel: 'Gen IX' },
+
+  // ELECTRIC TMs (Volkner — Gen I – Gen IX)
   { id: 'tm24_thunderbolt', code: 'TM24', moveId: 'thunderbolt', type: 'electric', generation: 1, genLabel: 'Gen I' },
+  { id: 'tm25_thunder', code: 'TM25', moveId: 'thunder', type: 'electric', generation: 1, genLabel: 'Gen I' },
+  { id: 'tm57_charge_beam', code: 'TM57', moveId: 'charge_beam', type: 'electric', generation: 4, genLabel: 'Gen IV' },
+  { id: 'tm73_thunder_wave', code: 'TM73', moveId: 'thunder_wave', type: 'electric', generation: 4, genLabel: 'Gen IV' },
+  { id: 'tm72_volt_switch', code: 'TM72', moveId: 'volt_switch', type: 'electric', generation: 5, genLabel: 'Gen V' },
+  { id: 'tm93_wild_charge', code: 'TM93', moveId: 'wild_charge', type: 'electric', generation: 5, genLabel: 'Gen V' },
+  { id: 'tm68_thunder_punch', code: 'TM68', moveId: 'thunder_punch', type: 'electric', generation: 8, genLabel: 'Gen VIII' },
+  { id: 'tm210_rising_voltage', code: 'TM210', moveId: 'rising_voltage', type: 'electric', generation: 9, genLabel: 'Gen IX' },
+
+  // Extra multi-type TMs (including TM54 False Swipe permanently stocked in Poké Mart)
+  { id: 'tm54_false_swipe', code: 'TM54', moveId: 'false_swipe', type: 'normal', generation: 4, genLabel: 'Gen IV' },
   { id: 'tm35_flamethrower', code: 'TM35', moveId: 'flamethrower', type: 'fire', generation: 1, genLabel: 'Gen I' },
   { id: 'tm26_earthquake', code: 'TM26', moveId: 'earthquake', type: 'ground', generation: 1, genLabel: 'Gen I' },
-  { id: 'tm30_shadow_ball', code: 'TM30', moveId: 'shadow_ball', type: 'ghost', generation: 2, genLabel: 'Gen II' },
   { id: 'tm36_sludge_bomb', code: 'TM36', moveId: 'sludge_bomb', type: 'poison', generation: 2, genLabel: 'Gen II' },
   { id: 'tm29_psychic', code: 'TM29', moveId: 'psychic', type: 'psychic', generation: 1, genLabel: 'Gen I' },
-  { id: 'tm13_ice_beam', code: 'TM13', moveId: 'ice_beam', type: 'ice', generation: 1, genLabel: 'Gen I' },
 
-  // OFFICIAL HMs (Gen IV Sinnoh — included in the TM/HM list AND droppable from matching Gyms!)
-  { id: 'hm01_cut', code: 'HM01', moveId: 'cut', type: 'normal', generation: 4, genLabel: 'Gen IV HM', isHm: true, gymRewardTypes: ['grass', 'normal', 'bug'] },
-  { id: 'hm02_fly', code: 'HM02', moveId: 'fly', type: 'flying', generation: 4, genLabel: 'Gen IV HM', isHm: true, gymRewardTypes: ['flying', 'dragon'] },
-  { id: 'hm03_surf', code: 'HM03', moveId: 'surf', type: 'water', generation: 4, genLabel: 'Gen IV HM', isHm: true, gymRewardTypes: ['water', 'ice'] },
-  { id: 'hm04_strength', code: 'HM04', moveId: 'strength', type: 'normal', generation: 4, genLabel: 'Gen IV HM', isHm: true, gymRewardTypes: ['rock', 'fighting', 'normal'] },
-  { id: 'hm05_defog', code: 'HM05', moveId: 'defog', type: 'flying', generation: 4, genLabel: 'Gen IV HM', isHm: true, gymRewardTypes: ['flying', 'grass'] },
-  { id: 'hm06_rock_smash', code: 'HM06', moveId: 'rock_smash', type: 'fighting', generation: 4, genLabel: 'Gen IV HM', isHm: true, gymRewardTypes: ['rock', 'fighting', 'ground'] },
-  { id: 'hm07_waterfall', code: 'HM07', moveId: 'waterfall', type: 'water', generation: 4, genLabel: 'Gen IV HM', isHm: true, gymRewardTypes: ['water'] },
-  { id: 'hm08_rock_climb', code: 'HM08', moveId: 'rock_climb', type: 'normal', generation: 4, genLabel: 'Gen IV HM', isHm: true, gymRewardTypes: ['rock', 'ground', 'normal'] },
+  // OFFICIAL HMs (Gen IV Sinnoh — non-consumable & strictly rewarded ONLY by Gyms matching their elemental type!)
+  { id: 'hm01_cut', code: 'HM01', moveId: 'cut', type: 'normal', generation: 4, genLabel: 'Gen IV HM', isHm: true },
+  { id: 'hm02_fly', code: 'HM02', moveId: 'fly', type: 'flying', generation: 4, genLabel: 'Gen IV HM', isHm: true },
+  { id: 'hm03_surf', code: 'HM03', moveId: 'surf', type: 'water', generation: 4, genLabel: 'Gen IV HM', isHm: true },
+  { id: 'hm04_strength', code: 'HM04', moveId: 'strength', type: 'normal', generation: 4, genLabel: 'Gen IV HM', isHm: true },
+  { id: 'hm05_defog', code: 'HM05', moveId: 'defog', type: 'flying', generation: 4, genLabel: 'Gen IV HM', isHm: true },
+  { id: 'hm06_rock_smash', code: 'HM06', moveId: 'rock_smash', type: 'fighting', generation: 4, genLabel: 'Gen IV HM', isHm: true },
+  { id: 'hm07_waterfall', code: 'HM07', moveId: 'waterfall', type: 'water', generation: 4, genLabel: 'Gen IV HM', isHm: true },
+  { id: 'hm08_rock_climb', code: 'HM08', moveId: 'rock_climb', type: 'normal', generation: 4, genLabel: 'Gen IV HM', isHm: true },
 ];
+
+// TMs permanently available in the Poké Mart from the start of the adventure
+export const DEFAULT_SHOP_TMS: string[] = ['tm54_false_swipe'];
 
 export const TM_BY_ID: Record<string, TmDef> = Object.fromEntries(
   TM_LIST.map((tm) => [tm.id, tm])
 );
 
 export function getTmsForGymType(gymType: PokemonType): TmDef[] {
-  const matched = TM_LIST.filter(
-    (tm) => tm.type === gymType || (tm.gymRewardTypes?.includes(gymType) ?? false)
-  );
+  const matched = TM_LIST.filter((tm) => tm.type === gymType);
   return matched.length > 0 ? matched : TM_LIST;
 }
 
@@ -205,16 +257,65 @@ const MOVE_EXTRA_COMPATIBLE_TYPES: Record<string, PokemonType[]> = {
   trailblaze: ['grass', 'normal', 'bug', 'fire'],
   seed_bomb: ['grass'],
 
-  // Elemental TMs
+  // Fighting TMs
+  brick_break: ['fighting', 'rock', 'ground', 'steel', 'dark', 'dragon'],
+  drain_punch: ['fighting', 'normal', 'psychic', 'ghost', 'poison'],
+  focus_blast: ['fighting', 'psychic', 'ghost', 'dark', 'fire', 'dragon'],
+  low_sweep: ['fighting', 'dark', 'normal', 'electric'],
+  aura_sphere: ['fighting', 'psychic', 'dragon', 'ghost'],
+  close_combat: ['fighting', 'dark', 'normal'],
+
+  // Water TMs
+  water_pulse: ['water', 'psychic', 'ice', 'dragon'],
+  brine: ['water', 'ice'],
+  scald: ['water'],
+  liquidation: ['water', 'ice', 'ground'],
+  chilling_water: ['water', 'ice'],
+  hydro_pump: ['water'],
+
+  // Ghost TMs
+  shadow_ball: ['ghost', 'psychic', 'dark', 'fairy'],
+  shadow_claw: ['ghost', 'dark', 'fighting', 'dragon', 'steel'],
+  ominous_wind: ['ghost', 'flying', 'bug', 'psychic'],
+  hex: ['ghost', 'dark', 'psychic', 'poison'],
+  phantom_force: ['ghost', 'dark'],
+  poltergeist: ['ghost'],
+
+  // Steel TMs
+  steel_wing: ['steel', 'flying', 'dragon'],
+  iron_tail: ['steel', 'rock', 'ground', 'dragon', 'electric', 'normal'],
+  flash_cannon: ['steel', 'rock', 'electric', 'psychic'],
+  gyro_ball: ['steel', 'rock', 'ground', 'psychic'],
+  smart_strike: ['steel', 'rock', 'bug', 'dark'],
+  iron_head: ['steel', 'rock', 'ground', 'dragon', 'fighting'],
+  heavy_slam: ['steel', 'rock', 'ground', 'fighting'],
+
+  // Ice TMs
+  ice_beam: ['ice', 'water'],
+  blizzard: ['ice', 'water'],
+  icy_wind: ['ice', 'water', 'ghost', 'psychic'],
+  avalanche: ['ice', 'rock', 'ground', 'water'],
+  ice_punch: ['ice', 'water', 'fighting', 'psychic', 'normal'],
+  ice_fang: ['ice', 'water', 'dark', 'dragon', 'ground'],
+
+  // Electric TMs
   thunderbolt: ['electric', 'psychic', 'steel'],
+  thunder: ['electric', 'dragon', 'steel'],
+  charge_beam: ['electric', 'psychic', 'steel', 'ghost'],
+  thunder_wave: ['electric', 'psychic', 'steel', 'fairy', 'ghost'],
+  volt_switch: ['electric', 'steel'],
+  wild_charge: ['electric', 'fire', 'normal', 'steel'],
+  thunder_punch: ['electric', 'fighting', 'fire', 'normal'],
+  rising_voltage: ['electric'],
+
+  // Other Elemental TMs
   flamethrower: ['fire', 'dragon'],
   earthquake: ['ground', 'rock', 'steel'],
-  shadow_ball: ['ghost', 'psychic', 'dark', 'fairy'],
   sludge_bomb: ['poison', 'grass', 'ghost', 'bug'],
   psychic: ['psychic', 'ghost', 'fairy'],
-  ice_beam: ['ice', 'water'],
 
-  // Official HMs
+  // Official HMs & Utility TMs
+  false_swipe: ['normal', 'bug', 'grass', 'fighting', 'dark', 'steel', 'dragon', 'flying'],
   cut: ['grass', 'bug', 'dark', 'steel', 'fighting'],
   fly: ['flying', 'dragon'],
   surf: ['water'],
@@ -226,22 +327,38 @@ const MOVE_EXTRA_COMPATIBLE_TYPES: Record<string, PokemonType[]> = {
 };
 
 const MOVE_EXTRA_COMPATIBLE_FAMILIES: Record<string, string[]> = {
-  cut: ['charmander', 'bulbasaur', 'cyndaquil', 'totodile', 'treecko', 'torchic', 'chimchar', 'piplup', 'snivy', 'oshawott', 'chespin', 'froakie', 'bidoof', 'rattata', 'kricketot', 'buneary', 'sprigatito', 'scorbunny'],
-  fly: ['charmander', 'rowlet', 'pidgey', 'starly', 'zubat', 'murkrow', 'drifloon'],
-  surf: ['squirtle', 'totodile', 'mudkip', 'piplup', 'oshawott', 'froakie', 'popplio', 'sobble', 'quaxly', 'psyduck', 'buizel', 'shellos', 'bidoof'],
-  strength: ['charmander', 'squirtle', 'totodile', 'mudkip', 'turtwig', 'chimchar', 'tepig', 'chespin', 'litten', 'grookey', 'fuecoco', 'bidoof', 'geodude', 'onix', 'cranidos', 'shinx', 'buneary'],
-  defog: ['pidgey', 'starly', 'zubat', 'murkrow', 'drifloon', 'rowlet', 'wurmple', 'combee', 'budew'],
-  rock_smash: ['charmander', 'squirtle', 'totodile', 'torchic', 'mudkip', 'turtwig', 'chimchar', 'tepig', 'oshawott', 'chespin', 'froakie', 'litten', 'grookey', 'scorbunny', 'bidoof', 'geodude', 'onix', 'cranidos', 'buneary', 'buizel', 'pikachu', 'rattata'],
-  waterfall: ['squirtle', 'totodile', 'mudkip', 'piplup', 'oshawott', 'froakie', 'popplio', 'sobble', 'quaxly', 'psyduck', 'buizel', 'bidoof'],
-  rock_climb: ['chimchar', 'turtwig', 'charmander', 'totodile', 'mudkip', 'bidoof', 'geodude', 'onix', 'cranidos', 'shinx', 'rattata', 'grookey'],
-  rock_tomb: ['chimchar', 'turtwig', 'mudkip', 'tepig', 'chespin', 'cranidos', 'geodude', 'onix', 'buneary'],
-  rock_slide: ['chimchar', 'turtwig', 'mudkip', 'tepig', 'chespin', 'cranidos', 'geodude', 'onix', 'charmander', 'totodile'],
-  grass_knot: ['pikachu', 'chimchar', 'piplup', 'abra', 'bidoof', 'buneary', 'pachirisu', 'shinx'],
-  thunderbolt: ['pikachu', 'shinx', 'pachirisu', 'rattata', 'bidoof', 'abra', 'gastly', 'drifloon'],
-  flamethrower: ['charmander', 'cyndaquil', 'torchic', 'chimchar', 'tepig', 'fennekin', 'litten', 'scorbunny', 'fuecoco'],
-  earthquake: ['turtwig', 'mudkip', 'geodude', 'onix', 'cranidos', 'shellos', 'charmander', 'squirtle', 'totodile', 'tepig', 'chespin', 'fuecoco'],
-  ice_beam: ['squirtle', 'totodile', 'mudkip', 'piplup', 'oshawott', 'froakie', 'popplio', 'sobble', 'quaxly', 'psyduck', 'buizel', 'shellos', 'bidoof', 'rattata', 'buneary'],
-  shadow_ball: ['abra', 'gastly', 'drifloon', 'murkrow', 'fennekin', 'rowlet', 'fuecoco', 'rattata', 'buneary'],
+  false_swipe: [
+    'bulbasaur', 'charmander', 'squirtle', 'chikorita', 'cyndaquil', 'totodile',
+    'treecko', 'torchic', 'mudkip', 'turtwig', 'chimchar', 'piplup',
+    'snivy', 'tepig', 'oshawott', 'chespin', 'fennekin', 'froakie',
+    'rowlet', 'litten', 'popplio', 'grookey', 'scorbunny', 'sobble',
+    'sprigatito', 'fuecoco', 'quaxly',
+    'starly', 'bidoof', 'kricketot', 'shinx', 'buneary', 'buizel', 'murkrow', 'pachirisu', 'pikachu', 'rattata', 'pidgey', 'cranidos',
+    'scyther', 'sneasel', 'gible', 'skorupi', 'riolu',
+  ],
+  cut: ['charmander', 'bulbasaur', 'cyndaquil', 'totodile', 'treecko', 'torchic', 'chimchar', 'piplup', 'snivy', 'oshawott', 'chespin', 'froakie', 'bidoof', 'rattata', 'kricketot', 'buneary', 'sprigatito', 'scorbunny', 'scyther', 'sneasel', 'gible'],
+  fly: ['charmander', 'rowlet', 'pidgey', 'starly', 'zubat', 'murkrow', 'drifloon', 'wingull', 'chatot'],
+  surf: ['squirtle', 'totodile', 'mudkip', 'piplup', 'oshawott', 'froakie', 'popplio', 'sobble', 'quaxly', 'psyduck', 'buizel', 'shellos', 'bidoof', 'wooper', 'magikarp', 'marill', 'wingull', 'sneasel', 'gible'],
+  strength: ['charmander', 'squirtle', 'totodile', 'mudkip', 'turtwig', 'chimchar', 'tepig', 'chespin', 'litten', 'grookey', 'fuecoco', 'bidoof', 'geodude', 'onix', 'cranidos', 'shinx', 'buneary', 'machop', 'riolu', 'rhyhorn', 'hippopotas', 'gible', 'electabuzz', 'snover'],
+  defog: ['pidgey', 'starly', 'zubat', 'murkrow', 'drifloon', 'rowlet', 'wurmple', 'combee', 'budew', 'wingull', 'chatot', 'scyther'],
+  rock_smash: ['charmander', 'squirtle', 'totodile', 'torchic', 'mudkip', 'turtwig', 'chimchar', 'tepig', 'oshawott', 'chespin', 'froakie', 'litten', 'grookey', 'scorbunny', 'bidoof', 'geodude', 'onix', 'cranidos', 'buneary', 'buizel', 'pikachu', 'rattata', 'machop', 'meditite', 'riolu', 'croagunk', 'rhyhorn', 'gible', 'electabuzz'],
+  waterfall: ['squirtle', 'totodile', 'mudkip', 'piplup', 'oshawott', 'froakie', 'popplio', 'sobble', 'quaxly', 'psyduck', 'buizel', 'bidoof', 'wooper', 'magikarp', 'marill'],
+  rock_climb: ['chimchar', 'turtwig', 'charmander', 'totodile', 'mudkip', 'bidoof', 'geodude', 'onix', 'cranidos', 'shinx', 'rattata', 'grookey', 'machop', 'rhyhorn', 'gible', 'snover', 'electabuzz'],
+  rock_tomb: ['chimchar', 'turtwig', 'mudkip', 'tepig', 'chespin', 'cranidos', 'geodude', 'onix', 'buneary', 'machop', 'rhyhorn', 'hippopotas', 'gible', 'swinub', 'shieldon'],
+  rock_slide: ['chimchar', 'turtwig', 'mudkip', 'tepig', 'chespin', 'cranidos', 'geodude', 'onix', 'charmander', 'totodile', 'machop', 'rhyhorn', 'hippopotas', 'gible', 'swinub', 'shieldon'],
+  grass_knot: ['pikachu', 'chimchar', 'piplup', 'abra', 'bidoof', 'buneary', 'pachirisu', 'shinx', 'meditite', 'snover', 'electabuzz'],
+  thunderbolt: ['pikachu', 'shinx', 'pachirisu', 'rattata', 'bidoof', 'abra', 'gastly', 'drifloon', 'magnemite', 'rotom', 'electabuzz', 'misdreavus', 'rhyhorn'],
+  flamethrower: ['charmander', 'cyndaquil', 'torchic', 'chimchar', 'tepig', 'fennekin', 'litten', 'scorbunny', 'fuecoco', 'ponyta', 'houndour', 'gible', 'rhyhorn', 'electabuzz'],
+  earthquake: ['turtwig', 'mudkip', 'geodude', 'onix', 'cranidos', 'shellos', 'charmander', 'squirtle', 'totodile', 'tepig', 'chespin', 'fuecoco', 'gible', 'rhyhorn', 'hippopotas', 'wooper', 'swinub', 'machop', 'gyarados', 'snover', 'shieldon'],
+  ice_beam: ['squirtle', 'totodile', 'mudkip', 'piplup', 'oshawott', 'froakie', 'popplio', 'sobble', 'quaxly', 'psyduck', 'buizel', 'shellos', 'bidoof', 'rattata', 'buneary', 'wooper', 'magikarp', 'marill', 'wingull', 'sneasel', 'snover', 'swinub', 'snorunt'],
+  shadow_ball: ['abra', 'gastly', 'drifloon', 'murkrow', 'fennekin', 'rowlet', 'fuecoco', 'rattata', 'buneary', 'misdreavus', 'duskull', 'spiritomb', 'rotom', 'snorunt', 'bronzor', 'riolu'],
+  brick_break: ['chimchar', 'torchic', 'blaziken', 'machop', 'meditite', 'riolu', 'croagunk', 'sneasel', 'electabuzz', 'scyther', 'gible', 'rhyhorn'],
+  drain_punch: ['chimchar', 'machop', 'meditite', 'riolu', 'croagunk', 'buneary', 'snover'],
+  aura_sphere: ['riolu', 'squirtle', 'abra', 'misdreavus'],
+  iron_head: ['turtwig', 'onix', 'cranidos', 'shieldon', 'bronzor', 'riolu', 'scyther', 'rhyhorn', 'gible', 'swinub'],
+  flash_cannon: ['piplup', 'magnemite', 'bronzor', 'shieldon', 'riolu', 'onix'],
+  volt_switch: ['pikachu', 'shinx', 'pachirisu', 'magnemite', 'rotom', 'electabuzz'],
+  wild_charge: ['pikachu', 'shinx', 'ponyta', 'electabuzz'],
 };
 
 /**
@@ -387,3 +504,144 @@ export function teachTmMoveToPokemon(
     },
   };
 }
+
+export interface TmMoveDetails {
+  tm: TmDef;
+  moveId: string;
+  moveName: string;
+  type: PokemonType;
+  typeLabel: string;
+  typeColor: string;
+  category: 'physical' | 'special' | 'status';
+  categoryLabel: string;
+  power: number;
+  powerLabel: string;
+  accuracy: number;
+  accuracyLabel: string;
+  pp: number;
+  effectsSummary: string;
+  description: string;
+}
+
+const MOVE_CATEGORY_LABELS_PT: Record<'physical' | 'special' | 'status', string> = {
+  physical: 'Físico',
+  special: 'Especial',
+  status: 'Status',
+};
+
+const ICONIC_MOVE_EFFECTS_PT: Record<string, string> = {
+  false_swipe: 'Sempre deixa o Pokémon alvo com pelo menos 1 HP (habilita o botão False Swipe no mapa, grátis)',
+  rock_slide: 'Pode fazer o alvo recuar (flinch)',
+  rock_tomb: 'Reduz a Velocidade do alvo',
+  stone_edge: 'Alta taxa de acerto crítico',
+  leaf_blade: 'Alta taxa de acerto crítico',
+  magical_leaf: 'Nunca erra o alvo',
+  aerial_ace: 'Nunca erra o alvo',
+  smack_down: 'Derruba Pokémon voadores ao solo',
+  rock_blast: 'Acerta múltiplas vezes no mesmo turno',
+  bullet_seed: 'Acerta múltiplas vezes no mesmo turno',
+  grass_knot: 'Dano escala conforme o peso do alvo',
+  energy_ball: 'Pode reduzir a Defesa Especial do alvo',
+  shadow_ball: 'Pode reduzir a Defesa Especial do alvo',
+  psychic: 'Pode reduzir a Defesa Especial do alvo',
+  rock_smash: 'Pode reduzir a Defesa do alvo',
+  trailblaze: 'Aumenta a Velocidade do usuário',
+  leaf_storm: 'Poder extremo (reduz Ataque Especial após uso)',
+  meteor_beam: 'Concentra energia cósmica antes do disparo',
+  solar_beam: 'Disparo de altíssimo poder solar',
+  defog: 'Dissipa neblina, barreiras e perigos de campo',
+  waterfall: 'Pode fazer o alvo recuar (flinch)',
+  rock_climb: 'Pode deixar o alvo confuso',
+  brick_break: 'Destrói barreiras defensivas como Reflect e Light Screen',
+  low_sweep: 'Reduz a Velocidade do alvo ao acertar',
+  aura_sphere: 'Nunca erra o alvo',
+  focus_blast: 'Pode reduzir a Defesa Especial do alvo',
+  close_combat: 'Poder extremo corpo a corpo',
+  water_pulse: 'Pode deixar o alvo confuso',
+  brine: 'Dobra a força contra alvos abaixo de 50% de HP',
+  liquidation: 'Pode reduzir a Defesa física do alvo',
+  chilling_water: 'Reduz o Ataque físico do alvo',
+  shadow_claw: 'Alta taxa de acerto crítico',
+  ominous_wind: 'Pode elevar todos os atributos do usuário',
+  hex: 'Causa dano ampliado em alvos com status',
+  phantom_force: 'Ignora proteções defensivas do oponente',
+  poltergeist: 'Golpe espectral físico de poder massivo',
+  steel_wing: 'Pode aumentar a Defesa do usuário',
+  iron_tail: 'Pode reduzir a Defesa do alvo',
+  flash_cannon: 'Pode reduzir a Defesa Especial do alvo',
+  gyro_ball: 'Dano metálico giratório de alto impacto',
+  smart_strike: 'Nunca erra o alvo',
+  iron_head: 'Pode fazer o alvo recuar (flinch)',
+  heavy_slam: 'Impacto esmagador baseado no peso',
+  icy_wind: 'Reduz a Velocidade do alvo',
+  avalanche: 'Poder amplificado quando contra-ataca',
+  charge_beam: 'Pode elevar o Ataque Especial do usuário',
+  volt_switch: 'Disparo elétrico veloz com reposicionamento tático',
+  wild_charge: 'Avanço elétrico físico de altíssimo impacto',
+  rising_voltage: 'Descarga de voltagem amplificada em terreno elétrico',
+};
+
+/**
+ * Returns complete, structured Portuguese battle metadata for any TM/HM
+ * (damage/power, accuracy, type, category, secondary effects, and description).
+ */
+export function getTmMoveDetails(tmId: string): TmMoveDetails | null {
+  const tm = TM_BY_ID[tmId];
+  if (!tm) return null;
+  const move = MOVES[tm.moveId];
+  if (!move) return null;
+
+  const effectParts: string[] = [];
+
+  if (move.statusEffect) {
+    const pct = Math.round(move.statusEffect.chance * 100);
+    const statusLabel = STATUS_META_PT[move.statusEffect.condition]?.name ?? move.statusEffect.condition;
+    if (pct >= 100) {
+      effectParts.push(`Causa ${statusLabel} garantida`);
+    } else {
+      effectParts.push(`${pct}% de chance de causar ${statusLabel}`);
+    }
+  }
+
+  if (move.drainRatio && move.drainRatio > 0) {
+    effectParts.push(`Recupera ${Math.round(move.drainRatio * 100)}% do dano causado em HP`);
+  }
+
+  if (move.priority && move.priority !== 0) {
+    effectParts.push(
+      move.priority > 0
+        ? `Prioridade +${move.priority} (ataca primeiro)`
+        : `Prioridade ${move.priority}`
+    );
+  }
+
+  if (effectParts.length === 0 && ICONIC_MOVE_EFFECTS_PT[move.id]) {
+    effectParts.push(ICONIC_MOVE_EFFECTS_PT[move.id]);
+  }
+
+  const effectsSummary =
+    effectParts.length > 0
+      ? effectParts.join(' · ')
+      : move.category === 'status'
+        ? 'Golpe de suporte sem dano direto'
+        : 'Dano direto sem efeito secundário';
+
+  return {
+    tm,
+    moveId: move.id,
+    moveName: move.name,
+    type: move.type,
+    typeLabel: TYPE_LABELS_PT[move.type],
+    typeColor: TYPE_COLORS[move.type],
+    category: move.category,
+    categoryLabel: MOVE_CATEGORY_LABELS_PT[move.category],
+    power: move.power,
+    powerLabel: move.power > 0 ? String(move.power) : '—',
+    accuracy: move.accuracy,
+    accuracyLabel: move.accuracy > 0 ? `${move.accuracy}%` : 'Sempre acerta',
+    pp: move.pp,
+    effectsSummary,
+    description: move.description,
+  };
+}
+

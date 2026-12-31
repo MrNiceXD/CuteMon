@@ -9,8 +9,9 @@ import {
   getLeaderDataUrl,
   getPokeGoldDataUrl,
   getPokemonDataUrl,
+  getTmDiscDataUrl,
 } from '@/lib/game/sprites';
-import { BallType } from '@/lib/game/types';
+import { BallType, PokemonType } from '@/lib/game/types';
 
 const emptySubscribe = () => () => {};
 function useIsClient(): boolean {
@@ -204,6 +205,42 @@ export function PokeGoldIcon({
     <img
       src={src}
       alt="PokéGold"
+      width={size}
+      height={size}
+      referrerPolicy="no-referrer"
+      className={`object-contain shrink-0 ${className}`}
+    />
+  );
+}
+
+export function TmDiscSprite({
+  type,
+  isHm = false,
+  alt,
+  size = 36,
+  className = '',
+}: {
+  type: PokemonType;
+  isHm?: boolean;
+  alt?: string;
+  size?: number;
+  className?: string;
+}) {
+  const isClient = useIsClient();
+  const src = useMemo(
+    () => (isClient ? getTmDiscDataUrl(type, isHm) : ''),
+    [isClient, type, isHm]
+  );
+
+  if (!src) {
+    return <div style={{ width: size, height: size }} className={`shrink-0 ${className}`} />;
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={alt ?? `${isHm ? 'HM' : 'TM'} ${type}`}
       width={size}
       height={size}
       referrerPolicy="no-referrer"

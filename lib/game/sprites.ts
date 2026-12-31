@@ -1,4 +1,4 @@
-import { SPECIES_BY_SLUG } from './data';
+import { SPECIES_BY_SLUG, TYPE_COLORS } from './data';
 import { drawSinnohFamily } from './sinnoh-sprites';
 import {
   AbilityItemId,
@@ -6,6 +6,7 @@ import {
   BattleItemId,
   EvolutionStoneId,
   PokemonSpecies,
+  PokemonType,
 } from './types';
 
 export type GameItemIconId =
@@ -74,6 +75,117 @@ function getPalette(species: PokemonSpecies, isShiny: boolean): Palette {
     chimchar: { main: '#eb5e88', sec: '#ffe4cf', acc: '#f97316' },
     monferno: { main: '#d94c7a', sec: '#fff1e6', acc: '#2563eb' },
     infernape: { main: '#c93e6d', sec: '#fff5eb', acc: '#facc15' },
+    turtwig: { main: '#2dd4bf', sec: '#fef08a', acc: '#14b8a6' },
+    grotle: { main: '#22c55e', sec: '#facc15', acc: '#0d9488' },
+    torterra: { main: '#4d7c0f', sec: '#eab308', acc: '#65a30d' },
+    piplup: { main: '#38bdf8', sec: '#e0f2fe', acc: '#22d3ee' },
+    prinplup: { main: '#0ea5e9', sec: '#e0f2fe', acc: '#fde047' },
+    empoleon: { main: '#0f766e', sec: '#f0fdfa', acc: '#facc15' },
+    starly: { main: '#9a6b4c', sec: '#fef3c7', acc: '#f59e0b' },
+    staravia: { main: '#a16207', sec: '#fef9c3', acc: '#fb923c' },
+    staraptor: { main: '#78350f', sec: '#fef3c7', acc: '#38bdf8' },
+    bidoof: { main: '#eab308', sec: '#fef9c3', acc: '#b45309' },
+    bibarel: { main: '#d97706', sec: '#fef3c7', acc: '#92400e' },
+    shinx: { main: '#facc15', sec: '#1e1b24', acc: '#fef08a' },
+    luxio: { main: '#eab308', sec: '#18181b', acc: '#fde047' },
+    luxray: { main: '#ca8a04', sec: '#111827', acc: '#facc15' },
+    kricketot: { main: '#f59e0b', sec: '#fef3c7', acc: '#d97706' },
+    kricketune: { main: '#eab308', sec: '#fef08a', acc: '#b45309' },
+    abra: { main: '#fef08a', sec: '#a855f7', acc: '#c084fc' },
+    kadabra: { main: '#fde047', sec: '#ec4899', acc: '#a855f7' },
+    alakazam: { main: '#facc15', sec: '#e879f9', acc: '#c026d3' },
+    zubat: { main: '#4ade80', sec: '#86efac', acc: '#f472b6' },
+    golbat: { main: '#22c55e', sec: '#bbf7d0', acc: '#ec4899' },
+    crobat: { main: '#ec4899', sec: '#86efac', acc: '#4ade80' },
+    geodude: { main: '#eab308', sec: '#fef08a', acc: '#ca8a04' },
+    graveler: { main: '#ea580c', sec: '#fed7aa', acc: '#c2410c' },
+    golem: { main: '#d97706', sec: '#fde68a', acc: '#92400e' },
+    psyduck: { main: '#38bdf8', sec: '#fef9c3', acc: '#0284c7' },
+    golduck: { main: '#2563eb', sec: '#e0f2fe', acc: '#ec4899' },
+    onix: { main: '#84a94c', sec: '#bef264', acc: '#4d7c0f' },
+    steelix: { main: '#facc15', sec: '#fef08a', acc: '#ca8a04' },
+    cranidos: { main: '#94a3b8', sec: '#ef4444', acc: '#dc2626' },
+    rampardos: { main: '#64748b', sec: '#ef4444', acc: '#b91c1c' },
+    budew: { main: '#86efac', sec: '#c084fc', acc: '#a855f7' },
+    roselia: { main: '#86efac', sec: '#1e1b4b', acc: '#a855f7' },
+    roserade: { main: '#4ade80', sec: '#1e1b4b', acc: '#9333ea' },
+    cherubi: { main: '#f43f5e', sec: '#fecdd3', acc: '#84cc16' },
+    cherrim: { main: '#c084fc', sec: '#fef08a', acc: '#a855f7' },
+    combee: { main: '#ef4444', sec: '#fef08a', acc: '#dc2626' },
+    vespiquen: { main: '#f97316', sec: '#fef08a', acc: '#ef4444' },
+    buneary: { main: '#78350f', sec: '#f9a8d4', acc: '#f472b6' },
+    lopunny: { main: '#92400e', sec: '#f472b6', acc: '#ec4899' },
+    buizel: { main: '#facc15', sec: '#fef9c3', acc: '#e0f2fe' },
+    floatzel: { main: '#eab308', sec: '#fefce8', acc: '#bae6fd' },
+    shellos: { main: '#fb7185', sec: '#fef08a', acc: '#fda4af' },
+    ponyta: { main: '#f8fafc', sec: '#38bdf8', acc: '#0284c7' },
+    rapidash: { main: '#f1f5f9', sec: '#94a3b8', acc: '#64748b' },
+    bronzor: { main: '#4ade80', sec: '#166534', acc: '#facc15' },
+    bronzong: { main: '#22c55e', sec: '#14532d', acc: '#ef4444' },
+    gible: { main: '#2563eb', sec: '#facc15', acc: '#1d4ed8' },
+    gabite: { main: '#1d4ed8', sec: '#f97316', acc: '#fde047' },
+    garchomp: { main: '#334155', sec: '#f43f5e', acc: '#facc15' },
+    machop: { main: '#65a30d', sec: '#d9f99d', acc: '#facc15' },
+    machoke: { main: '#4d7c0f', sec: '#1e293b', acc: '#ef4444' },
+    machamp: { main: '#4d7c0f', sec: '#1e293b', acc: '#facc15' },
+    meditite: { main: '#ef4444', sec: '#f8fafc', acc: '#334155' },
+    medicham: { main: '#3b82f6', sec: '#cbd5e1', acc: '#facc15' },
+    riolu: { main: '#facc15', sec: '#1e293b', acc: '#38bdf8' },
+    lucario: { main: '#eab308', sec: '#1e293b', acc: '#22d3ee' },
+    houndour: { main: '#1e3a8a', sec: '#ea580c', acc: '#f8fafc' },
+    houndoom: { main: '#1d4ed8', sec: '#f97316', acc: '#f8fafc' },
+    rhyhorn: { main: '#b45309', sec: '#d97706', acc: '#fef3c7' },
+    rhydon: { main: '#d6d3d1', sec: '#f5f5f4', acc: '#f59e0b' },
+    rhyperior: { main: '#78716c', sec: '#facc15', acc: '#fef08a' },
+    croagunk: { main: '#2dd4bf', sec: '#1e293b', acc: '#ec4899' },
+    toxicroak: { main: '#14b8a6', sec: '#0f172a', acc: '#f43f5e' },
+    skorupi: { main: '#ef4444', sec: '#fca5a5', acc: '#f8fafc' },
+    drapion: { main: '#dc2626', sec: '#f87171', acc: '#facc15' },
+    wooper: { main: '#f472b6', sec: '#9d174d', acc: '#fbcfe8' },
+    quagsire: { main: '#ec4899', sec: '#831843', acc: '#f9a8d4' },
+    magikarp: { main: '#facc15', sec: '#fef08a', acc: '#ffffff' },
+    gyarados: { main: '#dc2626', sec: '#fef08a', acc: '#f59e0b' },
+    marill: { main: '#4ade80', sec: '#f8fafc', acc: '#f472b6' },
+    azumarill: { main: '#facc15', sec: '#f8fafc', acc: '#f472b6' },
+    misdreavus: { main: '#84cc16', sec: '#facc15', acc: '#ea580c' },
+    mismagius: { main: '#a3e635', sec: '#eab308', acc: '#ef4444' },
+    duskull: { main: '#dc2626', sec: '#f8fafc', acc: '#facc15' },
+    dusclops: { main: '#b91c1c', sec: '#fca5a5', acc: '#facc15' },
+    dusknoir: { main: '#1e3a8a', sec: '#facc15', acc: '#ef4444' },
+    spiritomb: { main: '#38bdf8', sec: '#c084fc', acc: '#94a3b8' },
+    rotom: { main: '#ef4444', sec: '#f472b6', acc: '#f8fafc' },
+    shieldon: { main: '#475569', sec: '#1e3a8a', acc: '#f8fafc' },
+    bastiodon: { main: '#334155', sec: '#3b82f6', acc: '#f8fafc' },
+    magnemite: { main: '#facc15', sec: '#18181b', acc: '#52525b' },
+    magneton: { main: '#eab308', sec: '#18181b', acc: '#52525b' },
+    magnezone: { main: '#94a3b8', sec: '#38bdf8', acc: '#facc15' },
+    scyther: { main: '#22c55e', sec: '#f43f5e', acc: '#15803d' },
+    scizor: { main: '#84cc16', sec: '#1e293b', acc: '#facc15' },
+    sneasel: { main: '#ec4899', sec: '#facc15', acc: '#fde047' },
+    weavile: { main: '#db2777', sec: '#facc15', acc: '#fde047' },
+    snover: { main: '#f8fafc', sec: '#3b82f6', acc: '#78350f' },
+    abomasnow: { main: '#f1f5f9', sec: '#2563eb', acc: '#6366f1' },
+    swinub: { main: '#4ade80', sec: '#16a34a', acc: '#f472b6' },
+    piloswine: { main: '#eab308', sec: '#ca8a04', acc: '#f8fafc' },
+    mamoswine: { main: '#65a30d', sec: '#38bdf8', acc: '#f8fafc' },
+    snorunt: { main: '#38bdf8', sec: '#1e293b', acc: '#0284c7' },
+    froslass: { main: '#f8fafc', sec: '#38bdf8', acc: '#a855f7' },
+    electabuzz: { main: '#f97316', sec: '#18181b', acc: '#fed7aa' },
+    electivire: { main: '#f59e0b', sec: '#18181b', acc: '#38bdf8' },
+    wingull: { main: '#f8fafc', sec: '#4ade80', acc: '#f59e0b' },
+    pelipper: { main: '#f8fafc', sec: '#22c55e', acc: '#facc15' },
+    chatot: { main: '#1e293b', sec: '#ef4444', acc: '#facc15' },
+    gastrodon: { main: '#f43f5e', sec: '#fde047', acc: '#fb7185' },
+    pachirisu: { main: '#f8fafc', sec: '#f472b6', acc: '#ec4899' },
+    drifloon: { main: '#facc15', sec: '#38bdf8', acc: '#fef08a' },
+    drifblim: { main: '#eab308', sec: '#0ea5e9', acc: '#fde047' },
+    wurmple: { main: '#a855f7', sec: '#fef08a', acc: '#d8b4fe' },
+    beautifly: { main: '#f472b6', sec: '#fde047', acc: '#38bdf8' },
+    gastly: { main: '#312e81', sec: '#38bdf8', acc: '#7dd3fc' },
+    haunter: { main: '#4c1d95', sec: '#38bdf8', acc: '#818cf8' },
+    gengar: { main: '#334155', sec: '#f8fafc', acc: '#ef4444' },
+    murkrow: { main: '#c026d3', sec: '#f0abfc', acc: '#facc15' },
+    honchkrow: { main: '#a21caf', sec: '#f5d0fe', acc: '#eab308' },
     pikachu: { main: '#f5b12a', sec: '#8c4c1b', acc: '#f05030' },
     pichu: { main: '#f5b832', sec: '#241e18', acc: '#f08a9d' },
     raichu: { main: '#e8822a', sec: '#ffefc7', acc: '#703e1c' },
@@ -2882,48 +2994,85 @@ export function getItemCanvas(itemId: GameItemIconId): HTMLCanvasElement {
     ctx.fill();
     ctx.restore();
   } else if (itemId === 'ability_patch') {
-    // Ornate purple & gold hexagonal tech patch
-    const hexPath = (r: number) => {
+    // Sleek cyber-tech DNA Patch Cartridge (clearly distinct from Revive's golden star crystal)
+    // Soft shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(24, 42, 14, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Metallic connector pins at bottom
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.3;
+    for (const px of [15, 22, 29]) {
+      drawRoundedRect(ctx, px, 35, 4, 6, 1);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Outer metallic silver/slate cartridge body with chamfered top-right notch
+    const bodyGrad = ctx.createLinearGradient(8, 7, 40, 38);
+    bodyGrad.addColorStop(0, '#312e81');
+    bodyGrad.addColorStop(0.55, '#1e1b4b');
+    bodyGrad.addColorStop(1, '#0f172a');
+    ctx.beginPath();
+    ctx.moveTo(11, 8);
+    ctx.lineTo(32, 8);
+    ctx.lineTo(39, 15);
+    ctx.lineTo(39, 34);
+    ctx.quadraticCurveTo(39, 37, 36, 37);
+    ctx.lineTo(12, 37);
+    ctx.quadraticCurveTo(9, 37, 9, 34);
+    ctx.lineTo(9, 11);
+    ctx.quadraticCurveTo(9, 8, 11, 8);
+    ctx.closePath();
+    ctx.fillStyle = bodyGrad;
+    ctx.fill();
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // Top-left cyan status LED
+    ctx.fillStyle = '#22d3ee';
+    ctx.beginPath();
+    ctx.arc(14, 13, 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner dark glass display window
+    ctx.fillStyle = '#090d1a';
+    ctx.strokeStyle = '#6366f1';
+    ctx.lineWidth = 1.2;
+    drawRoundedRect(ctx, 13, 17, 22, 16, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Intertwined Cyan + Magenta DNA Helix inside display window
+    ctx.lineWidth = 2.1;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#22d3ee';
+    ctx.beginPath();
+    ctx.moveTo(15, 21);
+    ctx.bezierCurveTo(19, 19, 21, 31, 24, 29);
+    ctx.bezierCurveTo(27, 27, 29, 19, 33, 21);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#f472b6';
+    ctx.beginPath();
+    ctx.moveTo(15, 29);
+    ctx.bezierCurveTo(19, 31, 21, 19, 24, 21);
+    ctx.bezierCurveTo(27, 23, 29, 31, 33, 29);
+    ctx.stroke();
+
+    // DNA rungs
+    ctx.strokeStyle = 'rgba(248,250,252,0.75)';
+    ctx.lineWidth = 1.1;
+    for (const rx of [18, 24, 30]) {
       ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const ang = (i * Math.PI) / 3 - Math.PI / 6;
-        const px = 24 + Math.cos(ang) * r;
-        const py = 24 + Math.sin(ang) * r;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-    };
-
-    const pGrad = ctx.createLinearGradient(8, 8, 40, 40);
-    pGrad.addColorStop(0, '#c084fc');
-    pGrad.addColorStop(0.5, '#7e22ce');
-    pGrad.addColorStop(1, '#3b0764');
-    ctx.fillStyle = pGrad;
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 2.6;
-    hexPath(16);
-    ctx.fill();
-    ctx.stroke();
-
-    // Inner gold circuit star
-    ctx.strokeStyle = '#fef08a';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(24, 13);
-    ctx.lineTo(24, 35);
-    ctx.moveTo(14, 24);
-    ctx.lineTo(34, 24);
-    ctx.stroke();
-
-    ctx.fillStyle = '#fde047';
-    ctx.beginPath();
-    ctx.arc(24, 24, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(24, 24, 2.3, 0, Math.PI * 2);
-    ctx.fill();
+      ctx.moveTo(rx, 22.5);
+      ctx.lineTo(rx, 27.5);
+      ctx.stroke();
+    }
   } else if (itemId === 'badge_case') {
     // Ornate Sinnoh Emerald & Gold hinged Badge Case
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
@@ -3169,6 +3318,200 @@ export function getBadgeCanvas(badgeId: string): HTMLCanvasElement {
     ctx.beginPath();
     ctx.arc(22.5, 24.5, 2, 0, Math.PI * 2);
     ctx.fill();
+  } else if (badgeId === 'cobble_badge') {
+    // Sinnoh Cobble Badge (Maylene · Fighting): crimson & silver octagonal martial crest
+    const g = ctx.createLinearGradient(8, 8, 40, 40);
+    g.addColorStop(0, '#fb7185');
+    g.addColorStop(0.5, '#e11d48');
+    g.addColorStop(1, '#881337');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(16, 7);
+    ctx.lineTo(32, 7);
+    ctx.lineTo(41, 16);
+    ctx.lineTo(41, 32);
+    ctx.lineTo(32, 41);
+    ctx.lineTo(16, 41);
+    ctx.lineTo(7, 32);
+    ctx.lineTo(7, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.moveTo(24, 13);
+    ctx.lineTo(34, 24);
+    ctx.lineTo(24, 35);
+    ctx.lineTo(14, 24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fb7185';
+    ctx.beginPath();
+    ctx.arc(24, 24, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (badgeId === 'fen_badge') {
+    // Sinnoh Fen Badge (Crasher Wake · Water): triple-wave sapphire droplet crest
+    const g = ctx.createLinearGradient(12, 6, 36, 42);
+    g.addColorStop(0, '#7dd3fc');
+    g.addColorStop(0.5, '#0284c7');
+    g.addColorStop(1, '#1e3a8a');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#bae6fd';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(24, 5);
+    ctx.bezierCurveTo(38, 18, 41, 32, 24, 42);
+    ctx.bezierCurveTo(7, 32, 10, 18, 24, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(15, 27);
+    ctx.quadraticCurveTo(20, 22, 24, 27);
+    ctx.quadraticCurveTo(28, 32, 33, 27);
+    ctx.stroke();
+  } else if (badgeId === 'relic_badge') {
+    // Sinnoh Relic Badge (Fantina · Ghost): royal amethyst hourglass/orb medallion
+    const g = ctx.createLinearGradient(10, 6, 38, 42);
+    g.addColorStop(0, '#d8b4fe');
+    g.addColorStop(0.5, '#7c3aed');
+    g.addColorStop(1, '#3b0764');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(24, 16, 10, 0, Math.PI * 2);
+    ctx.arc(24, 32, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(24, 24, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#581c87';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  } else if (badgeId === 'mine_badge') {
+    // Sinnoh Mine Badge (Byron · Steel): heavy brushed steel shield with gold pickaxe core
+    const g = ctx.createLinearGradient(8, 8, 40, 40);
+    g.addColorStop(0, '#e2e8f0');
+    g.addColorStop(0.5, '#64748b');
+    g.addColorStop(1, '#1e293b');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(10, 9);
+    ctx.lineTo(38, 9);
+    ctx.lineTo(36, 30);
+    ctx.lineTo(24, 42);
+    ctx.lineTo(12, 30);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(21.5, 14, 5, 18);
+    ctx.fillRect(14, 17, 20, 4.5);
+  } else if (badgeId === 'icicle_badge') {
+    // Sinnoh Icicle Badge (Candice · Ice): crystalline 6-point glacier snowflake gem
+    const g = ctx.createLinearGradient(8, 6, 40, 42);
+    g.addColorStop(0, '#ecfeff');
+    g.addColorStop(0.5, '#67e8f9');
+    g.addColorStop(1, '#0284c7');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 - Math.PI / 2;
+      const rOuter = 18;
+      const rInner = 8.5;
+      const ax = 24 + Math.cos(a) * rOuter;
+      const ay = 24 + Math.sin(a) * rOuter;
+      const bx = 24 + Math.cos(a + Math.PI / 6) * rInner;
+      const by = 24 + Math.sin(a + Math.PI / 6) * rInner;
+      if (i === 0) ctx.moveTo(ax, ay);
+      else ctx.lineTo(ax, ay);
+      ctx.lineTo(bx, by);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(24, 24, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (badgeId === 'beacon_badge') {
+    // Sinnoh Beacon Badge (Volkner · Electric): radiant golden sunburst & lightning beacon!
+    const g = ctx.createRadialGradient(24, 24, 3, 24, 24, 19);
+    g.addColorStop(0, '#fef9c3');
+    g.addColorStop(0.55, '#facc15');
+    g.addColorStop(1, '#ca8a04');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const ax = 24 + Math.cos(a) * 19;
+      const ay = 24 + Math.sin(a) * 19;
+      const bx = 24 + Math.cos(a + Math.PI / 8) * 10;
+      const by = 24 + Math.sin(a + Math.PI / 8) * 10;
+      if (i === 0) ctx.moveTo(ax, ay);
+      else ctx.lineTo(ax, ay);
+      ctx.lineTo(bx, by);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Lightning bolt center
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.moveTo(26, 13);
+    ctx.lineTo(18, 25);
+    ctx.lineTo(24, 25);
+    ctx.lineTo(22, 35);
+    ctx.lineTo(30, 23);
+    ctx.lineTo(24, 23);
+    ctx.closePath();
+    ctx.fill();
+  } else if (badgeId === 'champion_trophy') {
+    // Sinnoh Champion Trophy (Cynthia · Pokémon League): golden crown & jewel chalice
+    const g = ctx.createLinearGradient(10, 6, 38, 42);
+    g.addColorStop(0, '#fef9c3');
+    g.addColorStop(0.5, '#facc15');
+    g.addColorStop(1, '#a16207');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#713f12';
+    ctx.lineWidth = 2.2;
+    // Crown / Chalice body
+    ctx.beginPath();
+    ctx.moveTo(9, 15);
+    ctx.lineTo(15, 24);
+    ctx.lineTo(24, 9);
+    ctx.lineTo(33, 24);
+    ctx.lineTo(39, 15);
+    ctx.lineTo(35, 34);
+    ctx.lineTo(13, 34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Base pedestal
+    ctx.fillStyle = '#ca8a04';
+    ctx.fillRect(14, 34, 20, 6);
+    ctx.strokeRect(14, 34, 20, 6);
+    // Center royal gem
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(24, 24, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fef9c3';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
   } else {
     // Generic gleaming crest for future region badges
     const colorMap: Record<string, [string, string]> = {
@@ -3233,6 +3576,28 @@ export function getLeaderCanvas(leaderId: string): HTMLCanvasElement {
   } else if (leaderId === 'gym_gardenia') {
     bg.addColorStop(0, '#166534');
     bg.addColorStop(1, '#052e16');
+  } else if (leaderId === 'gym_maylene') {
+    bg.addColorStop(0, '#9f1239');
+    bg.addColorStop(1, '#3b0724');
+  } else if (leaderId === 'gym_wake') {
+    bg.addColorStop(0, '#0369a1');
+    bg.addColorStop(1, '#082f49');
+  } else if (leaderId === 'gym_fantina') {
+    bg.addColorStop(0, '#6b21a8');
+    bg.addColorStop(1, '#2e1065');
+  } else if (leaderId === 'gym_byron') {
+    bg.addColorStop(0, '#475569');
+    bg.addColorStop(1, '#0f172a');
+  } else if (leaderId === 'gym_candice') {
+    bg.addColorStop(0, '#0e7490');
+    bg.addColorStop(1, '#083344');
+  } else if (leaderId === 'gym_volkner') {
+    bg.addColorStop(0, '#a16207');
+    bg.addColorStop(1, '#1e293b');
+  } else if (leaderId === 'champion_cynthia') {
+    bg.addColorStop(0, '#ca8a04');
+    bg.addColorStop(0.55, '#3b0764');
+    bg.addColorStop(1, '#09090b');
   } else {
     bg.addColorStop(0, '#334155');
     bg.addColorStop(1, '#0f172a');
@@ -3249,29 +3614,23 @@ export function getLeaderCanvas(leaderId: string): HTMLCanvasElement {
 
   if (leaderId === 'gym_roark') {
     // Roark — Oreburgh Rock Gym Leader (red hard hat + glasses + miner jacket)
-    // Shoulders / dark work vest
     ctx.fillStyle = '#334155';
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2;
     drawRoundedRect(ctx, 13, 44, 38, 22, 10);
     ctx.fill();
     ctx.stroke();
-    // Red undershirt
     ctx.fillStyle = '#dc2626';
     ctx.fillRect(26, 44, 12, 20);
-    // Neck
     ctx.fillStyle = '#f5cba7';
     ctx.fillRect(28, 39, 8, 8);
-    // Face
     ctx.beginPath();
     ctx.arc(32, 31, 12, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Hair side tufts
     ctx.fillStyle = '#7f1d1d';
     ctx.fillRect(19, 25, 4, 8);
     ctx.fillRect(41, 25, 4, 8);
-    // Glasses + eyes
     ctx.strokeStyle = '#1e293b';
     ctx.lineWidth = 1.6;
     ctx.fillStyle = '#f8fafc';
@@ -3286,11 +3645,9 @@ export function getLeaderCanvas(leaderId: string): HTMLCanvasElement {
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(26, 29.5, 2.2, 2.5);
     ctx.fillRect(36, 29.5, 2.2, 2.5);
-    // Smile
     ctx.beginPath();
     ctx.arc(32, 36, 3.2, 0.15, Math.PI - 0.15);
     ctx.stroke();
-    // Iconic Red Mining Hard Hat
     ctx.fillStyle = '#ef4444';
     ctx.strokeStyle = '#7f1d1d';
     ctx.lineWidth = 2;
@@ -3299,12 +3656,10 @@ export function getLeaderCanvas(leaderId: string): HTMLCanvasElement {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // Helmet brim
     ctx.fillStyle = '#dc2626';
     drawRoundedRect(ctx, 16, 21, 32, 5, 2.5);
     ctx.fill();
     ctx.stroke();
-    // Headlamp badge
     ctx.fillStyle = '#fef08a';
     ctx.strokeStyle = '#a16207';
     ctx.lineWidth = 1.4;
@@ -3314,14 +3669,12 @@ export function getLeaderCanvas(leaderId: string): HTMLCanvasElement {
     ctx.stroke();
   } else if (leaderId === 'gym_gardenia') {
     // Gardenia — Eterna Grass Gym Leader (short chestnut bob + green leaf cape)
-    // Green poncho / cape
     ctx.fillStyle = '#15803d';
     ctx.strokeStyle = '#052e16';
     ctx.lineWidth = 2;
     drawRoundedRect(ctx, 12, 43, 40, 24, 12);
     ctx.fill();
     ctx.stroke();
-    // Cream neck ribbon
     ctx.fillStyle = '#fef3c7';
     ctx.beginPath();
     ctx.moveTo(25, 43);
@@ -3330,12 +3683,10 @@ export function getLeaderCanvas(leaderId: string): HTMLCanvasElement {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // Back hair
     ctx.fillStyle = '#92400e';
     ctx.beginPath();
     ctx.arc(32, 28, 15, 0, Math.PI * 2);
     ctx.fill();
-    // Neck & face
     ctx.fillStyle = '#fde2c4';
     ctx.fillRect(28, 38, 8, 7);
     ctx.strokeStyle = '#78350f';
@@ -3344,7 +3695,6 @@ export function getLeaderCanvas(leaderId: string): HTMLCanvasElement {
     ctx.arc(32, 30, 11.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Chestnut bob bangs
     ctx.fillStyle = '#b45309';
     ctx.beginPath();
     ctx.arc(32, 24, 13, Math.PI * 0.95, Math.PI * 2.05);
@@ -3355,7 +3705,6 @@ export function getLeaderCanvas(leaderId: string): HTMLCanvasElement {
     ctx.lineTo(22, 28);
     ctx.closePath();
     ctx.fill();
-    // Bright green eyes & cheerful smile
     ctx.fillStyle = '#15803d';
     ctx.beginPath();
     ctx.arc(27.5, 31, 2.2, 0, Math.PI * 2);
@@ -3369,11 +3718,299 @@ export function getLeaderCanvas(leaderId: string): HTMLCanvasElement {
     ctx.beginPath();
     ctx.arc(32, 35, 3.5, 0.15, Math.PI - 0.15);
     ctx.stroke();
-    // Leaf hairpin
     ctx.fillStyle = '#4ade80';
     ctx.beginPath();
     ctx.ellipse(41, 21, 4.5, 2.4, -0.5, 0, Math.PI * 2);
     ctx.fill();
+  } else if (leaderId === 'gym_maylene') {
+    // Maylene — Veilstone Fighting Gym Leader (pink pigtails + white headband + martial gi)
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, 13, 44, 38, 22, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#be123c';
+    ctx.beginPath();
+    ctx.moveTo(25, 44);
+    ctx.lineTo(39, 44);
+    ctx.lineTo(32, 54);
+    ctx.closePath();
+    ctx.fill();
+    // Side pink pigtails
+    ctx.fillStyle = '#f472b6';
+    ctx.beginPath();
+    ctx.arc(16, 30, 6.5, 0, Math.PI * 2);
+    ctx.arc(48, 30, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    // Face
+    ctx.fillStyle = '#fde2c4';
+    ctx.fillRect(28, 38, 8, 7);
+    ctx.beginPath();
+    ctx.arc(32, 30, 11.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Pink bangs + white martial arts headband
+    ctx.fillStyle = '#ec4899';
+    ctx.beginPath();
+    ctx.arc(32, 24, 12.5, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(20, 21, 24, 4);
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(27.5, 31, 2.2, 0, Math.PI * 2);
+    ctx.arc(36.5, 31, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#9f1239';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(32, 35, 3.2, 0.15, Math.PI - 0.15);
+    ctx.stroke();
+  } else if (leaderId === 'gym_wake') {
+    // Crasher Wake — Pastoria Water Gym Leader (iconic blue luchador mask + white mustache + cape!)
+    ctx.fillStyle = '#0284c7';
+    ctx.strokeStyle = '#0c4a6e';
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, 10, 42, 44, 24, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(24, 42, 16, 6);
+    // Broad face with blue wrestling mask!
+    ctx.fillStyle = '#f5cba7';
+    ctx.beginPath();
+    ctx.arc(32, 29, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0369a1';
+    ctx.beginPath();
+    ctx.arc(32, 27, 13.5, Math.PI * 0.9, Math.PI * 2.1);
+    ctx.closePath();
+    ctx.fill();
+    // Yellow mask crest & goggles
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(29, 14, 6, 11);
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.ellipse(26.5, 27, 4, 2.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(37.5, 27, 4, 2.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Big heroic white mustache!
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.ellipse(26, 35, 6, 2.8, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(38, 35, 6, 2.8, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (leaderId === 'gym_fantina') {
+    // Fantina — Hearthome Ghost Gym Leader (dramatic purple sculpted buns + ballgown + yellow X brooch)
+    ctx.fillStyle = '#581c87';
+    ctx.strokeStyle = '#1e1b4b';
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, 11, 43, 42, 24, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(27, 47);
+    ctx.lineTo(37, 55);
+    ctx.moveTo(37, 47);
+    ctx.lineTo(27, 55);
+    ctx.stroke();
+    // Iconic 4-bulb royal violet hair!
+    ctx.fillStyle = '#7e22ce';
+    for (const [hx, hy, hr] of [[18, 22, 8], [46, 22, 8], [24, 14, 7], [40, 14, 7]]) {
+      ctx.beginPath();
+      ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fde2c4';
+    ctx.beginPath();
+    ctx.arc(32, 30, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#3b0764';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.fillStyle = '#6b21a8';
+    ctx.beginPath();
+    ctx.arc(27.5, 30, 2.3, 0, Math.PI * 2);
+    ctx.arc(36.5, 30, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#db2777';
+    ctx.beginPath();
+    ctx.ellipse(32, 35.5, 3.2, 1.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (leaderId === 'gym_byron') {
+    // Byron — Canalave Steel Gym Leader (black & white cape + beard + rugged grey-brown hair)
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, 10, 42, 44, 24, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(25, 42, 14, 22);
+    ctx.fillStyle = '#f5cba7';
+    ctx.beginPath();
+    ctx.arc(32, 29, 12.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Rugged swept dark hair
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.arc(32, 22, 13.5, Math.PI * 0.9, Math.PI * 2.1);
+    ctx.closePath();
+    ctx.fill();
+    // Strong beard & brow
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.arc(32, 34, 9.5, 0.15, Math.PI - 0.15);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(25, 27, 3.5, 2.6);
+    ctx.fillRect(35.5, 27, 3.5, 2.6);
+  } else if (leaderId === 'gym_candice') {
+    // Candice — Snowpoint Ice Gym Leader (twin dark braids + white sweater + ice scarf)
+    ctx.fillStyle = '#f1f5f9';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, 13, 44, 38, 22, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(20, 42, 24, 6);
+    // Dark indigo twin braids
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.roundRect(14, 26, 6, 20, 3);
+    ctx.roundRect(44, 26, 6, 20, 3);
+    ctx.fill();
+    ctx.fillStyle = '#fde2c4';
+    ctx.beginPath();
+    ctx.arc(32, 30, 11.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(32, 23, 12.5, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    // Yellow hairclips!
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(22, 23, 4, 2.5);
+    ctx.fillRect(38, 23, 4, 2.5);
+    ctx.fillStyle = '#0284c7';
+    ctx.beginPath();
+    ctx.arc(27.5, 31, 2.2, 0, Math.PI * 2);
+    ctx.arc(36.5, 31, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0369a1';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(32, 35, 3.4, 0.15, Math.PI - 0.15);
+    ctx.stroke();
+  } else if (leaderId === 'gym_volkner') {
+    // Volkner — Sunyshore Electric Gym Leader (spiky blond hair + dark blue jacket with yellow collar!)
+    ctx.fillStyle = '#1e3a8a';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, 12, 43, 40, 24, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(22, 43);
+    ctx.lineTo(32, 54);
+    ctx.lineTo(42, 43);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fde2c4';
+    ctx.beginPath();
+    ctx.arc(32, 31, 11.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Iconic spiky golden blond hair!
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#a16207';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(18, 28);
+    ctx.lineTo(15, 16);
+    ctx.lineTo(24, 19);
+    ctx.lineTo(28, 10);
+    ctx.lineTo(35, 18);
+    ctx.lineTo(44, 12);
+    ctx.lineTo(43, 21);
+    ctx.lineTo(49, 25);
+    ctx.lineTo(42, 28);
+    ctx.lineTo(32, 24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Cool blue eyes
+    ctx.fillStyle = '#2563eb';
+    ctx.fillRect(25.5, 30, 3.2, 2.4);
+    ctx.fillRect(35.3, 30, 3.2, 2.4);
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(29, 36.5);
+    ctx.lineTo(35, 36);
+    ctx.stroke();
+  } else if (leaderId === 'champion_cynthia') {
+    // Champion Cynthia — Flowing golden blond hair, iconic black coat with fur collar & yellow/black hair ornaments
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.roundRect(12, 18, 40, 44, 14);
+    ctx.fill();
+    // Black fur-trimmed Champion coat
+    ctx.fillStyle = '#18181b';
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 1.8;
+    drawRoundedRect(ctx, 13, 44, 38, 22, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#71717a';
+    ctx.fillRect(22, 42, 20, 6);
+    // Face
+    ctx.fillStyle = '#fde2c4';
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(32, 30, 11.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Sweeping golden bangs covering left eye
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(32, 24, 13, Math.PI * 0.9, Math.PI * 2.1);
+    ctx.lineTo(44, 35);
+    ctx.lineTo(38, 25);
+    ctx.lineTo(27, 34);
+    ctx.lineTo(20, 27);
+    ctx.closePath();
+    ctx.fill();
+    // Iconic black & gold teardrop hair ornaments!
+    ctx.fillStyle = '#18181b';
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(19, 25, 3.6, 0, Math.PI * 2);
+    ctx.arc(45, 25, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Calm grey-silver Champion eye
+    ctx.fillStyle = '#475569';
+    ctx.beginPath();
+    ctx.arc(36.2, 30.5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#9a3412';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(32.5, 35.5, 3, 0.15, Math.PI - 0.15);
+    ctx.stroke();
   } else {
     // Classic silhouette portrait for upcoming Gym Leaders
     ctx.fillStyle = '#475569';
@@ -3402,6 +4039,91 @@ export function getLeaderDataUrl(leaderId: string): string {
   if (cached) return cached;
   if (typeof document === 'undefined') return '';
   const url = getLeaderCanvas(leaderId).toDataURL('image/png');
+  dataUrlCache.set(key, url);
+  return url;
+}
+
+export function getTmDiscCanvas(type: PokemonType, isHm = false): HTMLCanvasElement {
+  const key = `tm_disc_${type}_${isHm ? 'hm' : 'tm'}`;
+  const cached = canvasCache.get(key);
+  if (cached) return cached;
+
+  const [c, ctx] = makeOffscreen(64, 64);
+  const baseColor = TYPE_COLORS[type] ?? '#94a3b8';
+
+  // Soft disc drop shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.beginPath();
+  ctx.ellipse(32, 57, 19, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer metallic disc body
+  const discGrad = ctx.createRadialGradient(24, 20, 4, 32, 30, 26);
+  discGrad.addColorStop(0, '#ffffff');
+  discGrad.addColorStop(0.28, baseColor);
+  discGrad.addColorStop(0.85, shiftHex(baseColor, -38));
+  discGrad.addColorStop(1, '#0f172a');
+
+  ctx.beginPath();
+  ctx.arc(32, 30, 23, 0, Math.PI * 2);
+  ctx.fillStyle = discGrad;
+  ctx.fill();
+  ctx.strokeStyle = isHm ? '#fde047' : '#e2e8f0';
+  ctx.lineWidth = isHm ? 2.6 : 2.0;
+  ctx.stroke();
+
+  // Iridescent specular light wedge
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(32, 30, 21, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  ctx.beginPath();
+  ctx.moveTo(32, 30);
+  ctx.lineTo(10, 12);
+  ctx.lineTo(26, 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(32, 30);
+  ctx.lineTo(54, 48);
+  ctx.lineTo(38, 56);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Data groove ring
+  ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.arc(32, 30, 15, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Inner metallic hub ring
+  ctx.fillStyle = isHm ? '#fef08a' : '#cbd5e1';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(32, 30, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Center spindle hole
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(32, 30, 4.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  canvasCache.set(key, c);
+  return c;
+}
+
+export function getTmDiscDataUrl(type: PokemonType, isHm = false): string {
+  const key = `tm_disc_${type}_${isHm ? 'hm' : 'tm'}`;
+  const cached = dataUrlCache.get(key);
+  if (cached) return cached;
+  if (typeof document === 'undefined') return '';
+  const url = getTmDiscCanvas(type, isHm).toDataURL('image/png');
   dataUrlCache.set(key, url);
   return url;
 }

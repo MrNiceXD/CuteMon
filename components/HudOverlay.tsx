@@ -1,24 +1,34 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Backpack,
   BookOpen,
+  CloudRain,
   Compass,
   FastForward,
   HeartPulse,
+  Lock,
+  Menu,
   Pause,
   Play,
+  RotateCcw,
+  ScrollText,
   Settings2,
   Shield,
+  Snowflake,
+  Sparkles,
   Store,
+  Sun,
   Swords,
   Trophy,
   Users,
   Volume2,
   VolumeX,
+  Wind,
 } from 'lucide-react';
+import { getOverworldAbilityEffects, WEATHER_META_PT } from '@/lib/game/abilities';
 import { SPECIES_BY_SLUG, TYPE_COLORS, TYPE_LABELS_PT } from '@/lib/game/data';
 import { calculateCatchProbability, getExpForLevel, STATUS_META_PT } from '@/lib/game/mechanics';
 import {
@@ -27,16 +37,19 @@ import {
   getRouteById,
   getRouteProgress,
   isGymUnlocked,
+  SINNOH_ROUTES,
 } from '@/lib/game/routes';
+import { partyHasFalseSwipe } from '@/lib/game/simulation';
 import {
   HudSnapshot,
-  PIEDADE_COST,
   TrainerBattleDef,
+  WeatherType,
 } from '@/lib/game/types';
 import { PokeGoldIcon, PokemonSprite } from './SpriteIcon';
 
 interface HudOverlayProps {
   hud: HudSnapshot;
+  claimableQuestsCount?: number;
   onAttachMinimap: (canvas: HTMLCanvasElement | null) => void;
   onTogglePiedade: () => void;
   onOpenPiedadeConfig: () => void;
@@ -54,11 +67,21 @@ interface HudOverlayProps {
   onToggleSpeed: () => void;
   onToggleMute: () => void;
   onToggleAutoBattle: () => void;
+  onToggleAutoReturn: () => void;
+  onOpenQuests: () => void;
   onOpenMenu: () => void;
+}
+
+function WeatherIcon({ weather }: { weather: Exclude<WeatherType, 'none'> }) {
+  if (weather === 'sun') return <Sun className="w-3.5 h-3.5 shrink-0" />;
+  if (weather === 'rain') return <CloudRain className="w-3.5 h-3.5 shrink-0" />;
+  if (weather === 'sandstorm') return <Wind className="w-3.5 h-3.5 shrink-0" />;
+  return <Snowflake className="w-3.5 h-3.5 shrink-0" />;
 }
 
 export function HudOverlay({
   hud,
+  claimableQuestsCount = 0,
   onAttachMinimap,
   onTogglePiedade,
   onOpenPiedadeConfig,
@@ -76,17 +99,43 @@ export function HudOverlay({
   onToggleSpeed,
   onToggleMute,
   onToggleAutoBattle,
+  onToggleAutoReturn,
+  onOpenQuests,
   onOpenMenu,
 }: HudOverlayProps) {
   const minimapRef = useRef<HTMLCanvasElement | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     onAttachMinimap(minimapRef.current);
     return () => onAttachMinimap(null);
   }, [onAttachMinimap]);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handlePointerDown = (ev: MouseEvent) => {
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(ev.target as Node)
+      ) {
+        setMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
+
   const lead = hud.party[0];
   const leadSpecies = lead ? SPECIES_BY_SLUG[lead.speciesSlug] : null;
+  const overworldAbility = getOverworldAbilityEffects(lead);
   const leadHpPct = lead
     ? Math.max(0, Math.min(100, Math.round((lead.currentHp / Math.max(1, lead.maxHp)) * 100)))
     : 0;
@@ -135,23 +184,29 @@ export function HudOverlay({
     : `${piedadeRouteSelectedCount} ${piedadeRouteSelectedCount === 1 ? 'alvo' : 'alvos'}`;
   const routeProg = getRouteProgress(hud.routeProgress, activeRoute.id);
   const routeGym = activeRoute.unlocksGymId ? getGymById(activeRoute.unlocksGymId) : undefined;
-  const routeGymUnlocked = routeGym ? isGymUnlocked(routeGym, hud.routeProgress) : false;
+  const routeGymUnlocked = routeGym
+    ? isGymUnlocked(routeGym, hud.routeProgress, hud.defeatedGymIds)
+    : false;
   const routeGymDefeated = routeGym ? hud.defeatedGymIds.includes(routeGym.id) : false;
   const ownedTmCount = Object.values(hud.ownedTms).filter((q) => q > 0).length;
+  const hasFalseSwipeInParty = partyHasFalseSwipe(hud.party);
+  const activeWeather = hud.currentWeather ?? 'none';
+  const weatherMeta = activeWeather !== 'none' ? WEATHER_META_PT[activeWeather] : null;
 
   return (
     <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-3 sm:p-4">
       {/* TOP ROW */}
       <div className="flex items-start justify-between gap-2">
-        {/* TOP-LEFT: Lead Pokémon + Party Strip + PokéGold */}
-        <div className="flex flex-col gap-2 pointer-events-auto w-[244px] shrink-0">
+        {/* TOP-LEFT: Lead Pokémon + Clean PokéGold/Weather Bar + Party Strip */}
+        <div className="flex flex-col gap-2 pointer-events-auto w-[252px] shrink-0">
           {lead && (
             <div className="game-panel rounded-xl px-3.5 py-2.5 flex items-center gap-3">
               <button
                 type="button"
+                data-testid="hud-lead-team-btn"
                 onClick={() => onOpenTeamPc('team')}
-                aria-label={`Ver detalhes de ${lead.nickname}`}
-                className="w-12 h-12 rounded-lg bg-black/30 border border-[#dbc695]/20 flex items-center justify-center shrink-0 hover:border-[#eab308] transition-colors"
+                aria-label={`Abrir Equipe (${hud.party.length}/6) e detalhes de ${lead.nickname}`}
+                className="relative w-12 h-12 rounded-lg bg-black/30 border border-[#dbc695]/25 flex items-center justify-center shrink-0 hover:border-[#eab308] hover:bg-black/45 transition-colors cursor-pointer"
               >
                 <PokemonSprite
                   slug={lead.speciesSlug}
@@ -159,11 +214,15 @@ export function HudOverlay({
                   alt={lead.nickname}
                   size={44}
                 />
+                <span className="absolute -bottom-1.5 -right-1.5 rounded bg-[#142019] border border-[#eab308]/55 px-1 text-[9px] font-mono font-bold text-[#fde047] tabular-nums leading-tight">
+                  {hud.party.length}/6
+                </span>
               </button>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="font-display font-bold text-sm text-[#f6f1e3] truncate">
+                      {lead.isShiny ? '✨ ' : ''}
                       {lead.nickname}
                     </span>
                     {lead.status !== 'none' && (
@@ -213,21 +272,49 @@ export function HudOverlay({
             </div>
           )}
 
-          {/* Currency & compact stats bar */}
-          <div className="game-panel rounded-lg px-3 py-1.5 flex items-center gap-3 text-xs tabular-nums w-fit">
-            <div className="flex items-center gap-1.5 font-mono font-bold text-[#facc15]">
+          {/* Clean PokéGold & Weather / Overworld Ability Strip */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="game-panel rounded-lg px-3 py-1.5 flex items-center gap-1.5 text-xs tabular-nums w-fit">
               <PokeGoldIcon size={18} />
-              <span data-testid="pokegold-balance">{hud.pokegold}</span>
+              <span data-testid="pokegold-balance" className="font-mono font-bold text-[#facc15]">
+                {hud.pokegold}₽
+              </span>
             </div>
-            <span className="text-[#dbc695]/30">|</span>
-            <div className="text-[#c8d1c2]">
-              Derrotados <span className="font-mono text-[#f6f1e3] font-semibold">{hud.stats.defeated}</span>
-            </div>
-            <span className="text-[#dbc695]/30">|</span>
-            <div className="text-[#c8d1c2]">
-              Capturados <span className="font-mono text-[#4ade80] font-semibold">{hud.party.length + hud.pcBox.length - 1}</span>
-            </div>
+
+            {activeWeather !== 'none' && weatherMeta && (
+              <div className="relative group">
+                <div
+                  data-testid="hud-weather-pill"
+                  className="game-panel rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 text-[11px] font-bold whitespace-nowrap"
+                  style={{
+                    borderColor: `${weatherMeta.color}66`,
+                    color: weatherMeta.color,
+                  }}
+                >
+                  <WeatherIcon weather={activeWeather} />
+                  <span>{weatherMeta.shortLabel}</span>
+                </div>
+                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 w-64 rounded-xl bg-[#0e1612]/98 border border-[#dbc695]/30 p-2.5 shadow-2xl z-50 text-left">
+                  <div className="text-[11px] font-bold" style={{ color: weatherMeta.color }}>
+                    Clima da Rota · {weatherMeta.name}
+                  </div>
+                  <p className="text-[10px] text-[#cfd6c9] mt-0.5 leading-snug">
+                    {weatherMeta.overworldSummary}
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
+
+          {overworldAbility.summary && (
+            <div
+              data-testid="hud-overworld-ability"
+              className="game-panel rounded-lg px-2.5 py-1 text-[10px] text-[#bae6fd] flex items-center gap-1.5 w-fit max-w-full"
+            >
+              <Sparkles className="w-3 h-3 text-[#38bdf8] shrink-0" />
+              <span className="truncate">{overworldAbility.summary}</span>
+            </div>
+          )}
 
           {/* Mini Party strip (if > 1 Pokémon) */}
           {hud.party.length > 1 && (
@@ -272,7 +359,9 @@ export function HudOverlay({
                     Centro Pokémon · Zona Segura
                   </div>
                   <div className="text-[10px] text-[#aebda8] whitespace-nowrap">
-                    Cura gratuita · Praça dos Treinadores
+                    {hud.autoBattle && hud.autoReturnFromCenter
+                      ? `Retorno automático · Voltando para ${lastAdventureRoute.name}...`
+                      : 'Cura gratuita · Praça dos Treinadores'}
                   </div>
                 </div>
               </div>
@@ -286,6 +375,21 @@ export function HudOverlay({
               >
                 <HeartPulse className="w-3.5 h-3.5" />
                 Curar Equipe (Grátis)
+              </button>
+
+              <button
+                type="button"
+                data-testid="hud-pokecenter-quests-btn"
+                onClick={onOpenQuests}
+                className="px-2.5 py-1.5 rounded-lg bg-[#eab308]/20 hover:bg-[#eab308]/30 border border-[#eab308]/55 text-[#fde047] font-bold text-[11px] flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <ScrollText className="w-3.5 h-3.5" />
+                <span>Prof. Quests</span>
+                {claimableQuestsCount > 0 && (
+                  <span className="px-1.5 py-px rounded-full bg-[#4ade80] text-[#0e1712] font-mono text-[10px] font-extrabold tabular-nums">
+                    {claimableQuestsCount}
+                  </span>
+                )}
               </button>
 
               <button
@@ -312,9 +416,6 @@ export function HudOverlay({
                   <div className="text-[10px] text-[#aebda8] font-mono tabular-nums whitespace-nowrap">
                     Selvagens {Math.min(routeProg.defeated, activeRoute.challenge.defeatWildCount)}/
                     {activeRoute.challenge.defeatWildCount}
-                    {activeRoute.challenge.catchWildCount > 0
-                      ? ` · Cap. ${Math.min(routeProg.caught, activeRoute.challenge.catchWildCount)}/${activeRoute.challenge.catchWildCount}`
-                      : ''}
                     {' · '}
                     {routeProg.trainerDefeated ? 'Treinador ✓' : 'Treinador pendente'}
                   </div>
@@ -351,94 +452,185 @@ export function HudOverlay({
                   onClick={onOpenRoutes}
                   className="px-3 py-1.5 rounded-lg bg-[#243b2c] hover:bg-[#2d4a37] border border-[#4ade80]/35 text-[#4ade80] font-semibold text-[11px] whitespace-nowrap transition-colors"
                 >
-                  Ver Rotas
+                  Ver Mapa
                 </button>
               )}
             </div>
           )}
         </div>
 
-        {/* TOP-RIGHT: Centro, Mart, Rotas, Mochila, Pokédex, Equipe & PC + Compact Minimap + Utility Controls */}
+        {/* TOP-RIGHT: Clean Centro Button + Unified Menu Button + Compact Utility Controls & Minimap */}
         <div className="flex flex-col items-end gap-2 pointer-events-auto shrink-0">
-          <div className="flex items-center gap-1.5 flex-wrap xl:flex-nowrap justify-end">
+          <div className="relative z-50 flex items-center gap-2 justify-end">
             <button
               type="button"
+              data-testid="hud-center-btn"
               onClick={activeRoute.isSafeZone ? onHealAtCenter : onTravelPokemonCenter}
               aria-label={
                 activeRoute.isSafeZone
                   ? 'Curar toda a equipe gratuitamente no Centro Pokémon'
-                  : 'Viajar ao Centro Pokémon'
+                  : 'Voltar ao Centro Pokémon'
               }
-              className={`game-panel px-2 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+              className={`game-panel px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                 activeRoute.isSafeZone
                   ? 'border-[#f472b6]/70 text-[#fbcfe8]'
                   : 'hover:border-[#f472b6]/70 text-[#f6f1e3]'
               }`}
             >
               <HeartPulse className="w-4 h-4 text-[#f472b6]" />
-              Centro
+              <span>Centro</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onOpenPokeMart}
-              aria-label="Abrir Poké Mart"
-              className="game-panel hover:border-[#38bdf8]/70 px-2 py-2 rounded-lg text-xs font-semibold text-[#f6f1e3] flex items-center gap-1.5 whitespace-nowrap transition-colors"
-            >
-              <Store className="w-4 h-4 text-[#38bdf8]" />
-              Mart
-            </button>
+            <div className="relative z-50" ref={menuContainerRef}>
+              <button
+                type="button"
+                data-testid="hud-main-menu-btn"
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                className={`game-panel px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                  menuOpen
+                    ? 'border-[#eab308] text-[#fde047] bg-[#223428]'
+                    : 'hover:border-[#eab308]/75 text-[#f6f1e3]'
+                }`}
+              >
+                <Menu className="w-4 h-4 text-[#facc15]" />
+                <span>Menu</span>
+                {claimableQuestsCount > 0 && (
+                  <span className="ml-0.5 px-1.5 py-px rounded-full bg-[#4ade80] text-[#0e1712] font-mono text-[10px] font-extrabold tabular-nums">
+                    {claimableQuestsCount}
+                  </span>
+                )}
+              </button>
 
-            <button
-              type="button"
-              onClick={onOpenRoutes}
-              className="game-panel hover:border-[#eab308]/70 px-2 py-2 rounded-lg text-xs font-semibold text-[#f6f1e3] flex items-center gap-1.5 whitespace-nowrap transition-colors"
-            >
-              <Compass className="w-4 h-4 text-[#facc15]" />
-              Rotas
-              <span className="font-mono tabular-nums text-[#aebda8]">
-                {hud.unlockedRouteIds.length}/8
-              </span>
-            </button>
+              {menuOpen && (
+                <div
+                  data-testid="hud-main-menu-popover"
+                  role="menu"
+                  className="absolute right-0 top-full mt-2 w-60 rounded-xl border border-[#dbc695]/30 bg-[#111b15]/98 p-1.5 shadow-2xl backdrop-blur-md z-50 space-y-1"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="menu-item-pokedex"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenPokedex();
+                    }}
+                    className="w-full px-3 py-2 rounded-lg hover:bg-white/10 text-xs font-semibold text-[#f6f1e3] flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <BookOpen className="w-4 h-4 text-[#7dd3fc]" />
+                      <span>Pokédex</span>
+                    </span>
+                    <span className="font-mono text-[11px] tabular-nums text-[#aebda8]">
+                      {hud.caughtSpecies.length}
+                    </span>
+                  </button>
 
-            <button
-              type="button"
-              onClick={onOpenBag}
-              className="game-panel hover:border-[#eab308]/70 px-2 py-2 rounded-lg text-xs font-semibold text-[#f6f1e3] flex items-center gap-1.5 whitespace-nowrap transition-colors"
-            >
-              <Backpack className="w-4 h-4 text-[#4ade80]" />
-              Mochila
-              {(hud.badges.length > 0 || ownedTmCount > 0) && (
-                <span className="font-mono tabular-nums text-[#facc15]">
-                  {hud.badges.length}★
-                </span>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="menu-item-bag"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenBag();
+                    }}
+                    className="w-full px-3 py-2 rounded-lg hover:bg-white/10 text-xs font-semibold text-[#f6f1e3] flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Backpack className="w-4 h-4 text-[#4ade80]" />
+                      <span>Mochila</span>
+                    </span>
+                    <span className="font-mono text-[11px] tabular-nums text-[#facc15]">
+                      {hud.badges.length > 0 || ownedTmCount > 0 ? `${hud.badges.length} insíg.` : 'Itens'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="menu-item-map"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenRoutes();
+                    }}
+                    className="w-full px-3 py-2 rounded-lg hover:bg-white/10 text-xs font-semibold text-[#f6f1e3] flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Compass className="w-4 h-4 text-[#facc15]" />
+                      <span>Mapa de Sinnoh</span>
+                    </span>
+                    <span className="font-mono text-[11px] tabular-nums text-[#aebda8]">
+                      {hud.unlockedRouteIds.length}/{SINNOH_ROUTES.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="menu-item-pokemart"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenPokeMart();
+                    }}
+                    className="w-full px-3 py-2 rounded-lg hover:bg-white/10 text-xs font-semibold text-[#f6f1e3] flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Store className="w-4 h-4 text-[#38bdf8]" />
+                      <span>Poké Mart</span>
+                    </span>
+                    <span className="font-mono text-[11px] tabular-nums text-[#7dd3fc]">
+                      Loja
+                    </span>
+                  </button>
+
+                  <div className="my-1 border-t border-white/10" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="menu-item-quests"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenQuests();
+                    }}
+                    className="w-full px-3 py-2 rounded-lg hover:bg-white/10 text-xs font-semibold text-[#f6f1e3] flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <ScrollText className="w-4 h-4 text-[#fde047]" />
+                      <span>Prof. Quests</span>
+                    </span>
+                    {claimableQuestsCount > 0 ? (
+                      <span className="px-1.5 py-px rounded-full bg-[#4ade80] text-[#0e1712] font-mono text-[10px] font-extrabold tabular-nums">
+                        {claimableQuestsCount} nova{claimableQuestsCount > 1 ? 's' : ''}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-[#aebda8]">Missões</span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="menu-item-team"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenTeamPc('team');
+                    }}
+                    className="w-full px-3 py-2 rounded-lg hover:bg-white/10 text-xs font-semibold text-[#f6f1e3] flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Users className="w-4 h-4 text-[#a7f3d0]" />
+                      <span>Equipe & PC</span>
+                    </span>
+                    <span className="font-mono text-[11px] tabular-nums text-[#aebda8]">
+                      {hud.party.length}/6
+                    </span>
+                  </button>
+                </div>
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenPokedex}
-              className="game-panel hover:border-[#eab308]/70 px-2 py-2 rounded-lg text-xs font-semibold text-[#f6f1e3] flex items-center gap-1.5 whitespace-nowrap transition-colors"
-            >
-              <BookOpen className="w-4 h-4 text-[#7dd3fc]" />
-              Pokédex
-              <span className="font-mono tabular-nums text-[#aebda8]">
-                {hud.caughtSpecies.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onOpenTeamPc('team')}
-              aria-label="Abrir Equipe e Box do PC"
-              className="game-panel hover:border-[#eab308]/70 px-2 py-2 rounded-lg text-xs font-semibold text-[#f6f1e3] flex items-center gap-1.5 whitespace-nowrap transition-colors"
-            >
-              <Users className="w-4 h-4 text-[#facc15]" />
-              Equipe
-              <span className="font-mono tabular-nums text-[#aebda8]">
-                {hud.party.length}/6
-              </span>
-            </button>
+            </div>
           </div>
 
           <div className="flex items-start gap-2">
@@ -458,6 +650,44 @@ export function HudOverlay({
               >
                 {hud.autoBattle ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
               </button>
+
+              {/* Auto-Return from Pokémon Center Toggle Button + Custom Dark Hover Popup */}
+              <div className="relative group">
+                <button
+                  type="button"
+                  data-testid="hud-autoreturn-toggle"
+                  aria-pressed={hud.autoReturnFromCenter}
+                  onClick={(e) => {
+                    onToggleAutoReturn();
+                    e.currentTarget.blur();
+                  }}
+                  tabIndex={-1}
+                  aria-label={
+                    hud.autoReturnFromCenter
+                      ? 'Desativar retorno automático do Centro Pokémon'
+                      : 'Ativar retorno automático do Centro Pokémon'
+                  }
+                  className={`px-2 h-8 rounded-lg game-panel text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap ${
+                    hud.autoReturnFromCenter
+                      ? 'text-[#4ade80] border-[#4ade80]/55'
+                      : 'text-[#9fb09a] border-[#dbc695]/20'
+                  }`}
+                >
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden xl:inline">Auto-Retorno</span>
+                  <span className="font-mono text-[10px] font-bold">
+                    {hud.autoReturnFromCenter ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute right-0 top-full mt-1.5 w-64 rounded-xl bg-[#0e1612]/98 border border-[#dbc695]/30 p-2.5 shadow-2xl z-50 text-left">
+                  <div className="text-[11px] font-bold text-[#f6f1e3]">
+                    Retorno Automático · {hud.autoReturnFromCenter ? 'ATIVADO' : 'DESATIVADO'}
+                  </div>
+                  <p className="text-[10px] text-[#aebda8] mt-0.5 leading-snug">
+                    Quando ativado, ao visitar ou curar no Centro Pokémon durante o farm automático, o treinador volta sozinho para a última rota explorada.
+                  </p>
+                </div>
+              </div>
 
               <button
                 type="button"
@@ -605,7 +835,7 @@ export function HudOverlay({
                             : TYPE_COLORS[target.types[0]],
                       }}
                     >
-                      {target.currentHp === 1 ? '1 HP (Piedade)' : `${target.currentHp}/${target.maxHp} HP`}
+                      {target.currentHp === 1 ? '1 HP (False Swipe)' : `${target.currentHp}/${target.maxHp} HP`}
                     </span>
                   </span>
                   <span className="font-mono text-[#7dd3fc]">{activeCatchChance}% cap.</span>
@@ -637,56 +867,96 @@ export function HudOverlay({
               </div>
             </button>
 
-            <div
-              className={`rounded-xl flex items-stretch border whitespace-nowrap shadow-lg overflow-hidden transition-all ${
-                hud.piedadeActive
-                  ? 'bg-[#eab308] border-[#fef08a] text-[#17201a]'
-                  : 'game-panel border-[#dbc695]/25 hover:border-[#eab308]/70 text-[#f6f1e3]'
-              }`}
-            >
-              <button
-                type="button"
-                aria-pressed={hud.piedadeActive}
-                onClick={(e) => {
-                  onTogglePiedade();
-                  e.currentTarget.blur();
-                }}
-                className="px-3.5 py-2.5 flex items-center gap-2.5 text-left transition-colors hover:bg-white/5"
+            {/* False Swipe Button (disabled until a party Pokémon knows False Swipe) + Custom Hover Popup */}
+            <div className="relative group">
+              <div
+                data-testid="hud-false-swipe-popup"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute right-0 bottom-full mb-2 w-72 rounded-xl bg-[#0e1612]/98 border border-[#dbc695]/35 p-3 shadow-2xl z-50 text-left"
               >
-                <Shield
-                  className={`w-4 h-4 shrink-0 ${
-                    hud.piedadeActive ? 'text-[#17201a] fill-[#17201a]/20' : 'text-[#facc15]'
-                  }`}
-                />
-                <div className="leading-tight">
-                  <div className="text-xs font-bold">
-                    Piedade / False Swipe
-                  </div>
-                  <div
-                    className={`text-[10px] font-mono tabular-nums ${
-                      hud.piedadeActive ? 'text-[#28331c] font-semibold' : 'text-[#aebda8]'
-                    }`}
-                  >
-                    {hud.piedadeActive ? 'ATIVO · ' : ''}{PIEDADE_COST}₽ · {piedadeScopeLabel}
-                  </div>
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[#facc15]">
+                  {hasFalseSwipeInParty ? (
+                    <Shield className="w-3.5 h-3.5" />
+                  ) : (
+                    <Lock className="w-3.5 h-3.5 text-[#fca5a5]" />
+                  )}
+                  <span>
+                    {hasFalseSwipeInParty
+                      ? 'False Swipe Liberado (Grátis)'
+                      : 'False Swipe Desabilitado'}
+                  </span>
                 </div>
-              </button>
+                <p className="text-[11px] text-[#cfd6c9] mt-1 leading-snug">
+                  {hasFalseSwipeInParty
+                    ? 'Um Pokémon da sua equipe conhece False Swipe! Ative para sempre deixar os Pokémon selvagens marcados com 1 HP sem nenhum custo de PokéGold.'
+                    : 'Para habilitar o False Swipe, tenha ao menos um Pokémon na sua equipe que conheça a técnica False Swipe. Você pode comprar a TM54 · False Swipe no Poké Mart por p$ 1000!'}
+                </p>
+              </div>
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  onOpenPiedadeConfig();
-                  e.currentTarget.blur();
-                }}
-                aria-label="Configurar Pokémon da Piedade"
-                className={`px-2.5 flex items-center justify-center border-l transition-colors ${
-                  hud.piedadeActive
-                    ? 'border-[#17201a]/20 hover:bg-black/10 text-[#17201a]'
-                    : 'border-[#dbc695]/20 hover:bg-white/10 text-[#facc15]'
+              <div
+                className={`rounded-xl flex items-stretch border whitespace-nowrap shadow-lg overflow-hidden transition-all ${
+                  !hasFalseSwipeInParty
+                    ? 'bg-[#151e19]/85 border-white/10 text-[#8a9986] opacity-75'
+                    : hud.piedadeActive
+                      ? 'bg-[#eab308] border-[#fef08a] text-[#17201a]'
+                      : 'game-panel border-[#dbc695]/25 hover:border-[#eab308]/70 text-[#f6f1e3]'
                 }`}
               >
-                <Settings2 className="w-4 h-4" />
-              </button>
+                <button
+                  type="button"
+                  data-testid="hud-false-swipe-btn"
+                  disabled={!hasFalseSwipeInParty}
+                  aria-pressed={hud.piedadeActive && hasFalseSwipeInParty}
+                  onClick={(e) => {
+                    onTogglePiedade();
+                    e.currentTarget.blur();
+                  }}
+                  className="px-3.5 py-2.5 flex items-center gap-2.5 text-left transition-colors hover:bg-white/5 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                >
+                  {hasFalseSwipeInParty ? (
+                    <Shield
+                      className={`w-4 h-4 shrink-0 ${
+                        hud.piedadeActive ? 'text-[#17201a] fill-[#17201a]/20' : 'text-[#facc15]'
+                      }`}
+                    />
+                  ) : (
+                    <Lock className="w-4 h-4 shrink-0 text-[#9fb09a]" />
+                  )}
+                  <div className="leading-tight">
+                    <div className="text-xs font-bold">False Swipe</div>
+                    <div
+                      className={`text-[10px] font-mono tabular-nums ${
+                        !hasFalseSwipeInParty
+                          ? 'text-[#7f8f7b]'
+                          : hud.piedadeActive
+                            ? 'text-[#28331c] font-semibold'
+                            : 'text-[#aebda8]'
+                      }`}
+                    >
+                      {!hasFalseSwipeInParty
+                        ? 'Requer golpe na equipe'
+                        : `${hud.piedadeActive ? 'ATIVO · ' : ''}Grátis · ${piedadeScopeLabel}`}
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    onOpenPiedadeConfig();
+                    e.currentTarget.blur();
+                  }}
+                  aria-label="Configurar Pokémon do False Swipe"
+                  className={`px-2.5 flex items-center justify-center border-l transition-colors ${
+                    !hasFalseSwipeInParty
+                      ? 'border-white/10 hover:bg-white/10 text-[#9fb09a]'
+                      : hud.piedadeActive
+                        ? 'border-[#17201a]/20 hover:bg-black/10 text-[#17201a]'
+                        : 'border-[#dbc695]/20 hover:bg-white/10 text-[#facc15]'
+                  }`}
+                >
+                  <Settings2 className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
         </div>

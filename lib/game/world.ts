@@ -30,6 +30,7 @@ export type PropKind =
   | 'heal_counter'
   | 'mart_counter'
   | 'pc_terminal'
+  | 'quest_professor'
   | 'bench'
   | 'potted_plant'
   | 'wall_pillar';
@@ -38,6 +39,7 @@ export const POKECENTER_LANDMARKS = {
   healCounter: { x: 25, y: 20 },
   martCounter: { x: 31, y: 24 },
   pcTerminal: { x: 29, y: 20 },
+  questProfessor: { x: 20, y: 24 },
 } as const;
 
 export interface MapTile {
@@ -392,9 +394,11 @@ function generatePokemonCenterMap(size = MAP_SIZE): WorldMap {
   // Interactive Poké Mart Counter (East Wing)
   placeProp(POKECENTER_LANDMARKS.martCounter.x, POKECENTER_LANDMARKS.martCounter.y, 'mart_counter', false);
 
+  // Interactive Quest Professor NPC (West Wing — Professor Oak inspired)
+  placeProp(POKECENTER_LANDMARKS.questProfessor.x, POKECENTER_LANDMARKS.questProfessor.y, 'quest_professor', false);
+
   // West & South Social Lounge benches for future multiplayer trainer gatherings
-  placeProp(19, 23, 'bench', false);
-  placeProp(19, 26, 'bench', false);
+  placeProp(19, 27, 'bench', false);
   placeProp(21, 30, 'bench', false);
   placeProp(29, 30, 'bench', false);
   placeProp(19, 20, 'potted_plant', false);
@@ -434,15 +438,15 @@ export function generateWorldMap(
   const tiles: MapTile[] = new Array(size * size);
   const center = Math.floor(size / 2); // 25
 
-  const pondCx = biome === 'windworks' ? 37 : 36;
-  const pondCy = biome === 'cave' ? 14 : 15;
-  const pondRx = biome === 'forest' ? 4.2 : 5.4;
-  const pondRy = biome === 'forest' ? 3.4 : 4.2;
+  const pondCx = biome === 'windworks' ? 37 : biome === 'coast' ? 39 : 36;
+  const pondCy = biome === 'cave' ? 14 : biome === 'coast' ? 14 : 15;
+  const pondRx = biome === 'forest' ? 4.2 : biome === 'marsh' || biome === 'coast' ? 6.8 : 5.4;
+  const pondRy = biome === 'forest' ? 3.4 : biome === 'marsh' || biome === 'coast' ? 5.2 : 4.2;
 
   const pond2Cx = 12;
   const pond2Cy = 37;
-  const pond2Rx = biome === 'windworks' ? 5.2 : 4.2;
-  const pond2Ry = biome === 'windworks' ? 4.2 : 3.5;
+  const pond2Rx = biome === 'windworks' || biome === 'marsh' || biome === 'coast' ? 6.2 : 4.2;
+  const pond2Ry = biome === 'windworks' || biome === 'marsh' || biome === 'coast' ? 4.8 : 3.5;
 
   // Windworks iconic wind turbine coordinates
   const turbineCoords =
@@ -559,10 +563,33 @@ export function generateWorldMap(
             kind = 'sand';
           }
         } else if (biome === 'forest') {
-          // Floresta de Eterna: lush deep tall grass & glowing forest glades
+          // Floresta de Eterna / Lost Tower / Route 215: lush deep tall grass & glowing forest glades
           if (wave > 0.22 && distCenter > 5.0) {
             kind = 'tall_grass';
           } else if (h > 0.9 && distCenter > 5.0) {
+            kind = 'flower';
+          }
+        } else if (biome === 'marsh') {
+          // Great Marsh / Route 212: dense bog tall grass & wet mud/sand banks
+          if (wave > 0.18 && distCenter > 4.8) {
+            kind = 'tall_grass';
+          } else if (h > 0.86 && distCenter > 5.0) {
+            kind = 'sand';
+          }
+        } else if (biome === 'snow') {
+          // Route 216 / Lake Acuity: deep frost drifts & crystalline snow clearings
+          if (wave > 0.28 && distCenter > 5.0) {
+            kind = 'tall_grass';
+          } else if (h > 0.92 && distCenter > 5.0) {
+            kind = 'sand';
+          }
+        } else if (biome === 'coast') {
+          // Route 218 / Route 222: sunny sandy coast & windswept grass
+          if (wave > 0.36 && distCenter > 5.5) {
+            kind = 'tall_grass';
+          } else if (wave < -0.22 && distCenter > 5.0) {
+            kind = 'sand';
+          } else if (h > 0.88 && distCenter > 4.5) {
             kind = 'flower';
           }
         } else {
@@ -620,14 +647,23 @@ export function generateWorldMap(
           } else if (biome === 'forest') {
             prop = h < 0.42 ? 'pine' : h < 0.72 ? 'tree' : h < 0.88 ? 'mushroom' : 'bush';
             walkable = prop === 'bush' || prop === 'mushroom';
+          } else if (biome === 'marsh') {
+            prop = h < 0.35 ? 'tree' : h < 0.65 ? 'mushroom' : h < 0.85 ? 'bush' : 'rock';
+            walkable = prop === 'bush' || prop === 'mushroom';
+          } else if (biome === 'snow') {
+            prop = h < 0.58 ? 'pine' : h < 0.84 ? 'rock' : 'crystal';
+            walkable = false;
+          } else if (biome === 'coast') {
+            prop = h < 0.42 ? 'tree' : h < 0.72 ? 'rock' : 'bush';
+            walkable = prop === 'bush';
           } else {
             prop = h < 0.45 ? 'tree' : h < 0.72 ? 'pine' : h < 0.88 ? 'rock' : 'bush';
             walkable = prop === 'bush';
           }
-        } else if (biome !== 'cave' && biome !== 'forest' && y === 20 && x >= 11 && x <= 16) {
+        } else if (biome !== 'cave' && biome !== 'forest' && biome !== 'snow' && biome !== 'marsh' && y === 20 && x >= 11 && x <= 16) {
           prop = 'fence';
           walkable = false;
-        } else if (biome !== 'cave' && biome !== 'forest' && x === 31 && y >= 31 && y <= 35) {
+        } else if (biome !== 'cave' && biome !== 'forest' && biome !== 'snow' && biome !== 'marsh' && x === 31 && y >= 31 && y <= 35) {
           prop = 'fence';
           walkable = false;
         }

@@ -1,7 +1,9 @@
 import {
   applyAbilityCapsule,
   applyAbilityPatch,
+  getOverworldAbilityEffects,
   resolvePokemonAbility,
+  WEATHER_META_PT,
 } from './abilities';
 import { soundEngine } from './audio';
 import { MOVES, SPECIES_BY_SLUG, TYPE_COLORS, TYPE_LABELS_PT } from './data';
@@ -16,6 +18,7 @@ import {
   getStatusEndOfTurnDamage,
   STATUS_META_PT,
 } from './mechanics';
+import { evaluateQuestStatus, QUEST_BY_ID } from './quests';
 import {
   addCaughtPokemon,
   applyBlackoutPenalty,
@@ -30,25 +33,30 @@ import {
   healEntireParty,
   movePartyToPc,
   movePcToParty,
+  partyHasFalseSwipe,
   persistSaveState,
   releaseFromPc,
+  resolveAutoReturnRouteId,
   rollPokegoldDrop,
   selectBestMove,
   setPartyLeader,
+  shouldAutoCatchWild,
+  shouldAutoReturnFromPokeCenter,
   shouldUsePiedadeForTarget,
   updatePokemonActiveMoves,
 } from './simulation';
 import {
+  ALL_SINNOH_GYMS,
   buildNextGymTeam,
   DEFAULT_ROUTE_ID,
   getGymById,
   getGymRematchStatus,
   getRouteById,
   getRouteProgress,
+  getTotalGymPoints,
   isRouteChallengeComplete,
   POKEMON_CENTER_ROUTE_ID,
   rollRouteEncounter,
-  SINNOH_GYMS,
 } from './routes';
 import {
   BATTLE_ITEMS,
@@ -71,13 +79,14 @@ import {
   BallType,
   BattleItemId,
   CombatLogEntry,
+  EvolutionEvent,
   EvolutionStoneId,
   HudSnapshot,
   PersistentSaveState,
-  PIEDADE_COST,
   PiedadeConfig,
   PokemonInstance,
   RouteDef,
+  TM_SHOP_PRICE,
   TrainerBattleDef,
   WILD_TARGET_COUNT,
 } from './types';
@@ -199,7 +208,8 @@ export class PokeRealmEngine {
   private minimapTimer = 0;
   private titleRenderTimer = 0;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
-  private onWorldInteract?: (kind: 'mart' | 'pc') => void;
+  private onWorldInteract?: (kind: 'mart' | 'pc' | 'quests') => void;
+  private onEvolution?: (evt: EvolutionEvent) => void;
 
   private currentRoute: RouteDef;
   private map: WorldMap;
@@ -208,6 +218,8 @@ export class PokeRealmEngine {
   private battlePaused = false;
   private speedMultiplier: 1 | 2 = 1;
   private autoBattle = true;
+  private pokeCenterAutoReturnTimer = 0;
+  private autoReturnPending = false;
 
   // Trainer & follower state
   private trainerX = 25;
@@ -276,12 +288,14 @@ export class PokeRealmEngine {
     canvas: HTMLCanvasElement,
     onHudUpdate: (snapshot: HudSnapshot) => void,
     initialSave?: PersistentSaveState | null,
-    onWorldInteract?: (kind: 'mart' | 'pc') => void
+    onWorldInteract?: (kind: 'mart' | 'pc' | 'quests') => void,
+    onEvolution?: (evt: EvolutionEvent) => void
   ) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
     this.onHudUpdate = onHudUpdate;
     this.onWorldInteract = onWorldInteract;
+    this.onEvolution = onEvolution;
 
     // Pre-allocate particle pool
     for (let i = 0; i < MAX_PARTICLES; i++) {
@@ -330,9 +344,7 @@ export class PokeRealmEngine {
 
     // Populate initial wild Pokémon for adventure routes (never in safe zones like Centro Pokémon)
     if (!this.currentRoute.isSafeZone) {
-      for (let i = 0; i < WILD_TARGET_COUNT; i++) {
-        this.spawnWild(i < 5);
-      }
+      this.spawnInitialRouteWilds();
     }
 
     this.setupListeners();
@@ -451,6 +463,15 @@ export class PokeRealmEngine {
         this.onWorldInteract?.('pc');
         return;
       }
+      const profPos = gridToIso(
+        POKECENTER_LANDMARKS.questProfessor.x,
+        POKECENTER_LANDMARKS.questProfessor.y
+      );
+      if (Math.hypot(iso.sx - profPos.sx, iso.sy - (profPos.sy - 20)) < 44) {
+        soundEngine.playUiClick();
+        this.onWorldInteract?.('quests');
+        return;
+      }
     }
 
     // Check if player clicked a wild Pokémon to prioritize targeting
@@ -507,9 +528,9 @@ export class PokeRealmEngine {
     this.save = createInitialSaveState(starterSlug);
     this.phase = 'playing';
     this.battlePaused = false;
-    this.loadRouteWorld(this.save.currentRouteId, false);
     this.logs = [];
     this.keys.clear();
+    this.loadRouteWorld(this.save.currentRouteId, false);
 
     const lead = this.save.party[0];
     this.pushLog(
@@ -563,22 +584,22 @@ export class PokeRealmEngine {
 
     this.wilds = [];
     if (!route.isSafeZone) {
-      this.spawnWild(true);
-      this.spawnWild(true);
-      for (let i = 2; i < WILD_TARGET_COUNT; i++) {
-        this.spawnWild(i < 7);
-      }
+      this.spawnInitialRouteWilds();
     }
 
     if (logTravel) {
       if (route.isSafeZone) {
         this.pushLog(
-          'Entrou no Centro Pokémon — Zona Segura! Cure sua equipe sem custo ou visite o Poké Mart.',
+          'Entrou no Centro Pokémon — Zona Segura! Cure sua equipe sem custo, visite o Poké Mart ou fale com o Prof. Quests.',
           'levelup'
         );
       } else {
+        const wNote =
+          route.weather && route.weather !== 'none'
+            ? ` · Clima: ${WEATHER_META_PT[route.weather].name}`
+            : '';
         this.pushLog(
-          `Viajou para ${route.name} — ${route.subtitle} (Nv. ${route.minLevel}–${route.maxLevel}).`,
+          `Viajou para ${route.name} — ${route.subtitle} (Nv. ${route.minLevel}–${route.maxLevel})${wNote}.`,
           'levelup'
         );
       }
@@ -586,12 +607,47 @@ export class PokeRealmEngine {
     }
   }
 
+  private scheduleAutoReturnFromPokeCenter(delaySeconds = 1.8): void {
+    if (
+      !shouldAutoReturnFromPokeCenter({
+        autoBattle: this.autoBattle,
+        autoReturnFromCenter: this.save.autoReturnFromCenter,
+        currentRouteId: this.currentRoute.id,
+      })
+    ) {
+      this.autoReturnPending = false;
+      this.pokeCenterAutoReturnTimer = 0;
+      return;
+    }
+    const targetId = resolveAutoReturnRouteId(
+      this.save.lastAdventureRouteId,
+      this.save.unlockedRouteIds
+    );
+    const targetRoute = getRouteById(targetId);
+    this.autoReturnPending = true;
+    this.pokeCenterAutoReturnTimer = delaySeconds;
+    this.pushLog(
+      `Retorno automático ativo: voltando para ${targetRoute.name} após a cura...`,
+      'levelup'
+    );
+  }
+
   public travelToRoute(routeId: string): boolean {
     if (routeId !== POKEMON_CENTER_ROUTE_ID && !this.save.unlockedRouteIds.includes(routeId)) {
       return false;
     }
     if (routeId === this.currentRoute.id) return true;
+    this.autoReturnPending = false;
+    this.pokeCenterAutoReturnTimer = 0;
     this.loadRouteWorld(routeId, true);
+    if (routeId === POKEMON_CENTER_ROUTE_ID) {
+      const needsHeal = this.save.party.some((p) => p.currentHp < p.maxHp || p.status !== 'none');
+      if (this.autoBattle && needsHeal) {
+        this.save.party = healEntireParty(this.save.party);
+        soundEngine.playPokeCenterHeal();
+      }
+      this.scheduleAutoReturnFromPokeCenter(1.8);
+    }
     this.persist();
     this.emitHud();
     return true;
@@ -600,17 +656,27 @@ export class PokeRealmEngine {
   public travelToPokemonCenter(): void {
     if (this.currentRoute.id === POKEMON_CENTER_ROUTE_ID) return;
     this.loadRouteWorld(POKEMON_CENTER_ROUTE_ID, true);
+    if (this.autoBattle) {
+      const needsHeal = this.save.party.some((p) => p.currentHp < p.maxHp || p.status !== 'none');
+      if (needsHeal) {
+        this.save.party = healEntireParty(this.save.party);
+        soundEngine.playPokeCenterHeal();
+        this.spawnBurst(this.trainerX, this.trainerY, 20, '#f472b6', 20);
+        this.pushLog('Enfermeira Joy curou toda a sua equipe automaticamente!', 'catch');
+      }
+      this.scheduleAutoReturnFromPokeCenter(1.8);
+    }
     this.persist();
     this.emitHud();
   }
 
   public returnFromPokemonCenter(): void {
-    const targetId =
-      this.save.lastAdventureRouteId &&
-      this.save.lastAdventureRouteId !== POKEMON_CENTER_ROUTE_ID &&
-      this.save.unlockedRouteIds.includes(this.save.lastAdventureRouteId)
-        ? this.save.lastAdventureRouteId
-        : DEFAULT_ROUTE_ID;
+    this.autoReturnPending = false;
+    this.pokeCenterAutoReturnTimer = 0;
+    const targetId = resolveAutoReturnRouteId(
+      this.save.lastAdventureRouteId,
+      this.save.unlockedRouteIds
+    );
     this.loadRouteWorld(targetId, true);
     this.persist();
     this.emitHud();
@@ -632,6 +698,7 @@ export class PokeRealmEngine {
     );
     this.addFloatingText('Equipe 100% Curada!', this.trainerX, this.trainerY, 62, '#4ade80', 1.15);
     this.pushLog('Enfermeira Joy curou toda a sua equipe gratuitamente no Centro Pokémon!', 'catch');
+    this.scheduleAutoReturnFromPokeCenter(1.4);
     this.persist();
     this.emitHud();
   }
@@ -740,7 +807,39 @@ export class PokeRealmEngine {
     this.save.stats.pokegoldSpent += totalCost;
     this.save.bagItems[itemId] = (this.save.bagItems[itemId] ?? 0) + safeQty;
     soundEngine.playCoinPickup();
-    this.pushLog(`Comprou ${safeQty}× ${item.name} por ${totalCost}₽ no Poké Mart.`, 'gold');
+    this.pushLog(`Comprou ${safeQty}× ${item.name} por p$ ${totalCost} no Poké Mart.`, 'gold');
+    this.persist();
+    this.emitHud();
+    return true;
+  }
+
+  public buyTm(tmId: string, qty = 1): boolean {
+    const tm = TM_BY_ID[tmId];
+    if (!tm) return false;
+    if (!this.save.unlockedShopTms.includes(tmId)) {
+      this.pushLog('Esta TM ainda não foi desbloqueada no Poké Mart.', 'warn');
+      this.emitHud();
+      return false;
+    }
+    const safeQty = Math.max(1, Math.floor(qty));
+    const totalCost = TM_SHOP_PRICE * safeQty;
+    const moveName = MOVES[tm.moveId]?.name ?? tm.moveId;
+    if (this.save.pokegold < totalCost) {
+      this.pushLog(
+        `PokéGold insuficiente para ${safeQty}× ${tm.code} ${moveName} (p$ ${totalCost}).`,
+        'warn'
+      );
+      this.emitHud();
+      return false;
+    }
+    this.save.pokegold -= totalCost;
+    this.save.stats.pokegoldSpent += totalCost;
+    this.save.ownedTms[tmId] = (this.save.ownedTms[tmId] ?? 0) + safeQty;
+    soundEngine.playCoinPickup();
+    this.pushLog(
+      `Comprou ${safeQty}× ${tm.code} (${moveName}) por p$ ${totalCost} no Poké Mart.`,
+      'gold'
+    );
     this.persist();
     this.emitHud();
     return true;
@@ -789,20 +888,28 @@ export class PokeRealmEngine {
       return { ok: false, reason: res.reason };
     }
     this.save.party[idx] = res.updated;
-    // Consume the TM/HM upon use
-    const remaining = Math.max(0, stock - 1);
-    if (remaining === 0) {
-      delete this.save.ownedTms[tmId];
-    } else {
-      this.save.ownedTms[tmId] = remaining;
-    }
     const tm = TM_BY_ID[tmId];
+    const isHm = Boolean(tm?.isHm);
     const moveName = tm ? MOVES[tm.moveId]?.name ?? tm.moveId : tmId;
+    // Official rule: HMs are infinite / non-consumable; regular TMs are consumed (-1) on use!
+    if (!isHm) {
+      const remaining = Math.max(0, stock - 1);
+      if (remaining === 0) {
+        delete this.save.ownedTms[tmId];
+      } else {
+        this.save.ownedTms[tmId] = remaining;
+      }
+      this.pushLog(
+        `${res.updated.nickname} aprendeu ${moveName} via ${tm?.code ?? tmId} (consumida, restam ${remaining})!`,
+        'levelup'
+      );
+    } else {
+      this.pushLog(
+        `${res.updated.nickname} aprendeu ${moveName} via ${tm?.code ?? tmId} (HM mantida na mochila — uso ilimitado)!`,
+        'levelup'
+      );
+    }
     soundEngine.playLevelUp();
-    this.pushLog(
-      `${res.updated.nickname} aprendeu ${moveName} via ${tm?.code ?? tmId} (consumida, restam ${remaining})!`,
-      'levelup'
-    );
     this.persist();
     this.emitHud();
     return { ok: true, moveName };
@@ -826,6 +933,7 @@ export class PokeRealmEngine {
     }
     this.save.party[idx] = res.updated;
     this.save.evolutionStones[stoneId] = Math.max(0, stock - 1);
+    this.save.evolutionsTriggered = (this.save.evolutionsTriggered ?? 0) + 1;
     if (res.evolvedTo) {
       this.markSeen(res.evolvedTo.slug);
       this.markCaught(res.evolvedTo.slug);
@@ -843,6 +951,16 @@ export class PokeRealmEngine {
     this.pushLog(res.message, 'levelup');
     this.persist();
     this.emitHud();
+    if (res.evolvedFrom && res.evolvedTo) {
+      this.onEvolution?.({
+        oldSlug: res.evolvedFrom.slug,
+        oldName: res.evolvedFrom.name,
+        newSlug: res.evolvedTo.slug,
+        newName: res.evolvedTo.name,
+        isShiny: res.updated.isShiny,
+        level: res.updated.level,
+      });
+    }
     return { ok: true, message: res.message };
   }
 
@@ -884,6 +1002,7 @@ export class PokeRealmEngine {
       const res = updatePokemonActiveMoves(this.save.party[partyIdx], nextMoves);
       if (!res.ok) return { ok: false, reason: res.reason };
       this.save.party[partyIdx] = res.updated;
+      this.syncFalseSwipeAvailability();
       soundEngine.playUiClick();
       this.pushLog(`Golpes de ${res.updated.nickname} atualizados!`, 'levelup');
       this.persist();
@@ -904,12 +1023,99 @@ export class PokeRealmEngine {
     return { ok: false, reason: 'Pokémon não encontrado.' };
   }
 
+  public claimQuestReward(questId: string): { ok: boolean; message: string } {
+    const quest = QUEST_BY_ID[questId];
+    if (!quest) {
+      return { ok: false, message: 'Quest não encontrada.' };
+    }
+    const evalRes = evaluateQuestStatus(quest, {
+      totalDefeated: this.save.stats.defeated,
+      totalCaught: this.save.stats.caught,
+      caughtSpeciesCount: this.save.caughtSpecies.length,
+      seenSpeciesCount: this.save.seenSpecies.length,
+      defeatedGymIds: this.save.defeatedGymIds,
+      evolutionsTriggered: this.save.evolutionsTriggered ?? 0,
+      party: this.save.party,
+      pcBox: this.save.pcBox,
+      claimedQuestIds: this.save.claimedQuestIds ?? [],
+    });
+    if (evalRes.claimed) {
+      return { ok: false, message: 'Recompensa já resgatada.' };
+    }
+    if (!evalRes.canClaim) {
+      return {
+        ok: false,
+        message: `Progresso insuficiente (${evalRes.current}/${evalRes.target}).`,
+      };
+    }
+
+    if (!this.save.claimedQuestIds) {
+      this.save.claimedQuestIds = [];
+    }
+    if (!this.save.claimedQuestIds.includes(questId)) {
+      this.save.claimedQuestIds.push(questId);
+    }
+
+    const r = quest.reward;
+    const rewardParts: string[] = [];
+    if (r.pokegold && r.pokegold > 0) {
+      this.save.pokegold += r.pokegold;
+      rewardParts.push(`+p$ ${r.pokegold}`);
+    }
+    if (r.balls) {
+      for (const [b, qty] of Object.entries(r.balls) as Array<[BallType, number]>) {
+        if (!qty) continue;
+        this.save.bagBalls[b] = (this.save.bagBalls[b] ?? 0) + qty;
+        rewardParts.push(`+${qty} ${BALL_LABELS[b]}`);
+      }
+    }
+    if (r.items) {
+      for (const [itemId, qty] of Object.entries(r.items) as Array<[BattleItemId, number]>) {
+        if (!qty) continue;
+        this.save.bagItems[itemId] = (this.save.bagItems[itemId] ?? 0) + qty;
+        rewardParts.push(`+${qty} ${BATTLE_ITEMS[itemId]?.name ?? itemId}`);
+      }
+    }
+    if (r.stones) {
+      for (const [stId, qty] of Object.entries(r.stones) as Array<[EvolutionStoneId, number]>) {
+        if (!qty) continue;
+        this.save.evolutionStones[stId] = (this.save.evolutionStones[stId] ?? 0) + qty;
+        rewardParts.push(`+${qty} ${EVOLUTION_STONES[stId]?.name ?? stId}`);
+      }
+    }
+    if (r.abilityItems) {
+      for (const [abId, qty] of Object.entries(r.abilityItems) as Array<[AbilityItemId, number]>) {
+        if (!qty) continue;
+        this.save.abilityItems[abId] = (this.save.abilityItems[abId] ?? 0) + qty;
+        rewardParts.push(`+${qty} ${abId === 'ability_patch' ? 'Ability Patch' : 'Ability Capsule'}`);
+      }
+    }
+    if (r.tmId && TM_BY_ID[r.tmId]) {
+      this.save.ownedTms[r.tmId] = (this.save.ownedTms[r.tmId] ?? 0) + 1;
+      if (!this.save.unlockedShopTms.includes(r.tmId)) {
+        this.save.unlockedShopTms.push(r.tmId);
+      }
+      const tm = TM_BY_ID[r.tmId];
+      const moveName = MOVES[tm.moveId]?.name ?? tm.moveId;
+      rewardParts.push(`${tm.code} (${moveName})`);
+    }
+
+    const msg = `Quest "${quest.title}" concluída! Recompensas: ${rewardParts.join(', ')}.`;
+    soundEngine.playLevelUp();
+    this.spawnBurst(this.trainerX, this.trainerY, 24, '#facc15', 22);
+    this.pushLog(msg, 'gold');
+    this.persist();
+    this.emitHud();
+    return { ok: true, message: msg };
+  }
+
   public applyBattleResult(params: {
     outcome: 'victory' | 'defeat' | 'forfeit';
     battleDef: TrainerBattleDef;
     updatedParty: PokemonInstance[];
     updatedBagItems: Record<BattleItemId, number>;
     seenEnemySlugs: string[];
+    defeatedEnemySlugs?: string[];
     evolvedSlugs: string[];
     rewardTmId?: string;
   }): void {
@@ -919,13 +1125,24 @@ export class PokeRealmEngine {
       updatedParty,
       updatedBagItems,
       seenEnemySlugs,
+      defeatedEnemySlugs = [],
       evolvedSlugs,
       rewardTmId,
     } = params;
 
-    // Register all opponent Pokémon as seen in Pokédex
+    // Register all opponent Pokémon as seen in Pokédex & count defeated species
     for (const slug of seenEnemySlugs) {
       this.markSeen(slug);
+    }
+    if (!this.save.speciesDefeatedCounts) {
+      this.save.speciesDefeatedCounts = {};
+    }
+    for (const slug of defeatedEnemySlugs) {
+      this.save.stats.defeated += 1;
+      this.save.speciesDefeatedCounts[slug] = (this.save.speciesDefeatedCounts[slug] ?? 0) + 1;
+    }
+    if (evolvedSlugs.length > 0) {
+      this.save.evolutionsTriggered = (this.save.evolutionsTriggered ?? 0) + evolvedSlugs.length;
     }
     for (const slug of evolvedSlugs) {
       this.markCaught(slug);
@@ -939,6 +1156,7 @@ export class PokeRealmEngine {
       moves: [...pk.moves],
       rememberedMoves: [...(pk.rememberedMoves ?? pk.moves)],
     }));
+    this.syncFalseSwipeAvailability();
     this.save.bagItems = { ...updatedBagItems };
 
     if (outcome === 'victory') {
@@ -975,9 +1193,16 @@ export class PokeRealmEngine {
           }
           if (rewardTmId) {
             this.save.ownedTms[rewardTmId] = (this.save.ownedTms[rewardTmId] ?? 0) + 1;
+            // Unlock this TM permanently in Poké Mart once acquired from any source!
+            if (!this.save.unlockedShopTms.includes(rewardTmId)) {
+              this.save.unlockedShopTms.push(rewardTmId);
+            }
           }
-          // Trainer Ranking Points (+1 on Gym win) + Dynamic Rematch Scaling!
-          this.save.trainerPoints += 1;
+          // Per-Badge Trainer Points (+1 on Gym win, +3 on Champion win) + Global Sum + Dynamic Rematch Scaling!
+          const ptsGain = gym.isChampion ? 3 : 1;
+          const nextBadgePts = (this.save.gymPoints[gym.id] ?? 0) + ptsGain;
+          this.save.gymPoints[gym.id] = nextBadgePts;
+          this.save.trainerPoints = getTotalGymPoints(this.save.gymPoints);
           const nextClearCount = (this.save.gymClears[gym.id] ?? 0) + 1;
           this.save.gymClears[gym.id] = nextClearCount;
           this.save.gymDynamicTeams[gym.id] = buildNextGymTeam({
@@ -994,7 +1219,7 @@ export class PokeRealmEngine {
           const tm = rewardTmId ? TM_BY_ID[rewardTmId] : undefined;
           const tmMove = tm ? MOVES[tm.moveId]?.name ?? tm.moveId : '';
           this.pushLog(
-            `${wasAlreadyDefeated ? 'Revanche vencida!' : 'Ginásio vencido!'} +1 Ponto de Treinador (${this.save.trainerPoints} pts), ${gym.badgeName}, +${battleDef.rewardGold}₽${tm ? ` e ${tm.code} (${tmMove})` : ''}! ${gym.leader.name} fortaleceu sua equipe (+5 Nv.) para o próximo desafio.`,
+            `${gym.isChampion ? 'Campeã derrotada!' : wasAlreadyDefeated ? 'Revanche vencida!' : 'Ginásio vencido!'} +${ptsGain} pt em ${gym.badgeName} (${nextBadgePts} pts · Total: ${this.save.trainerPoints} pts), +p$ ${battleDef.rewardGold}${tm ? ` e ${tm.code} (${tmMove})` : ''}! ${gym.leader.name} fortaleceu sua equipe (+5 Nv.) para o próximo desafio.`,
             'levelup'
           );
         }
@@ -1008,11 +1233,22 @@ export class PokeRealmEngine {
       }
     } else if (outcome === 'defeat') {
       if (battleDef.kind === 'gym_leader') {
-        this.save.trainerPoints = Math.max(0, this.save.trainerPoints - 1);
-        this.pushLog(
-          `Derrota no Ginásio contra ${battleDef.name}: -1 Ponto de Treinador (Total: ${this.save.trainerPoints} pts).`,
-          'warn'
-        );
+        const gym = battleDef.gymId ? getGymById(battleDef.gymId) : undefined;
+        if (gym) {
+          const nextBadgePts = Math.max(0, (this.save.gymPoints[gym.id] ?? 0) - 1);
+          this.save.gymPoints[gym.id] = nextBadgePts;
+          this.save.trainerPoints = getTotalGymPoints(this.save.gymPoints);
+          this.pushLog(
+            `Derrota contra ${battleDef.name}: -1 pt em ${gym.badgeName} (${nextBadgePts} pts · Total: ${this.save.trainerPoints} pts).`,
+            'warn'
+          );
+        } else {
+          this.save.trainerPoints = Math.max(0, this.save.trainerPoints - 1);
+          this.pushLog(
+            `Derrota no Ginásio contra ${battleDef.name}: -1 Ponto de Treinador (Total: ${this.save.trainerPoints} pts).`,
+            'warn'
+          );
+        }
       }
       this.battlePaused = false;
       this.triggerBlackout(battleDef.name);
@@ -1056,6 +1292,14 @@ export class PokeRealmEngine {
     this.moveGoal = null;
     const lead = this.save.party[0];
     this.pushLog(`Bem-vindo de volta! ${lead.nickname} Lv.${lead.level} está pronto.`, 'neutral');
+    const spawnedShiny = this.wilds.find((w) => !w.caughtFlag && w.instance.isShiny);
+    if (spawnedShiny) {
+      const sp = SPECIES_BY_SLUG[spawnedShiny.instance.speciesSlug];
+      this.pushLog(
+        `✨ Um ${sp?.name ?? spawnedShiny.instance.nickname} Shiny (Nv.${spawnedShiny.instance.level}) apareceu na rota!`,
+        'gold'
+      );
+    }
     document.body.dataset.state = 'playing';
     soundEngine.playUiClick();
     this.emitHud();
@@ -1070,15 +1314,62 @@ export class PokeRealmEngine {
     this.emitHud();
   }
 
+  private syncFalseSwipeAvailability(): void {
+    if (this.save.piedadeActive && !partyHasFalseSwipe(this.save.party)) {
+      this.save.piedadeActive = false;
+      this.pushLog(
+        'False Swipe desativado: nenhum Pokémon da equipe conhece o golpe False Swipe.',
+        'warn'
+      );
+    }
+  }
+
   public togglePiedade(): void {
+    if (!partyHasFalseSwipe(this.save.party)) {
+      if (this.save.piedadeActive) {
+        this.save.piedadeActive = false;
+        this.persist();
+      }
+      soundEngine.playUiClick();
+      this.pushLog(
+        'False Swipe bloqueado: ensine a TM54 (False Swipe · p$ 1000 no Poké Mart) a um Pokémon da equipe!',
+        'warn'
+      );
+      this.emitHud();
+      return;
+    }
+
     this.save.piedadeActive = !this.save.piedadeActive;
     soundEngine.playUiClick();
     this.pushLog(
       this.save.piedadeActive
-        ? `Piedade (False Swipe) ATIVADA (${PIEDADE_COST} PokéGold por ativação).`
-        : 'Piedade (False Swipe) desativada.',
+        ? 'False Swipe ATIVADO (grátis — deixa Pokémon selvagens com 1 HP).'
+        : 'False Swipe desativado.',
       'piedade'
     );
+    this.persist();
+    this.emitHud();
+  }
+
+  public toggleAutoReturnFromCenter(): void {
+    this.save.autoReturnFromCenter = !this.save.autoReturnFromCenter;
+    soundEngine.playUiClick();
+    if (this.save.autoReturnFromCenter) {
+      this.pushLog(
+        'Retorno automático do Centro Pokémon ATIVADO.',
+        'levelup'
+      );
+      if (this.autoBattle && this.currentRoute.id === POKEMON_CENTER_ROUTE_ID) {
+        this.scheduleAutoReturnFromPokeCenter(1.4);
+      }
+    } else {
+      this.autoReturnPending = false;
+      this.pokeCenterAutoReturnTimer = 0;
+      this.pushLog(
+        'Retorno automático do Centro Pokémon DESATIVADO (você permanecerá no Centro).',
+        'neutral'
+      );
+    }
     this.persist();
     this.emitHud();
   }
@@ -1098,13 +1389,13 @@ export class PokeRealmEngine {
     };
     soundEngine.playUiClick();
     if (config.applyToAll) {
-      this.pushLog('Piedade configurada para todos os Pokémon selvagens.', 'piedade');
+      this.pushLog('False Swipe configurado para todos os Pokémon selvagens.', 'piedade');
     } else {
       const enabledCount = Object.values(config.species).filter(Boolean).length;
       this.pushLog(
         enabledCount > 0
-          ? `Piedade configurada para ${enabledCount} espécie(s) selecionada(s).`
-          : 'Piedade configurada: nenhuma espécie marcada no momento.',
+          ? `False Swipe configurado para ${enabledCount} espécie(s) selecionada(s).`
+          : 'False Swipe configurado: nenhuma espécie marcada no momento.',
         'piedade'
       );
     }
@@ -1130,6 +1421,16 @@ export class PokeRealmEngine {
       this.autoBattle ? 'Combate automático retomado.' : 'Combate automático pausado (modo exploração).',
       'neutral'
     );
+    if (
+      this.autoBattle &&
+      this.save.autoReturnFromCenter &&
+      this.currentRoute.id === POKEMON_CENTER_ROUTE_ID
+    ) {
+      this.scheduleAutoReturnFromPokeCenter(1.2);
+    } else if (!this.autoBattle) {
+      this.autoReturnPending = false;
+      this.pokeCenterAutoReturnTimer = 0;
+    }
     this.emitHud();
   }
 
@@ -1152,6 +1453,7 @@ export class PokeRealmEngine {
     if (res.ok) {
       this.save.party = res.party;
       this.save.pcBox = res.pcBox;
+      this.syncFalseSwipeAvailability();
       soundEngine.playUiClick();
       this.pushLog('Pokémon transferido para o Box do PC.', 'neutral');
       this.persist();
@@ -1311,14 +1613,72 @@ export class PokeRealmEngine {
     return changed;
   }
 
+  /**
+   * Populates a route with completely natural wild Pokémon (no forced Shinies or forced Perfect IVs).
+   */
+  private spawnInitialRouteWilds(): void {
+    for (let i = 0; i < WILD_TARGET_COUNT; i++) {
+      this.spawnWild(i < 7);
+    }
+  }
+
   private spawnWild(nearCenter = false): void {
-    const rolled = rollRouteEncounter(this.currentRoute);
+    const lead = this.save.party[0];
+    const ovFx = getOverworldAbilityEffects(lead);
+
+    // Official out-of-battle type attraction (Magnet Pull, Static, Lightning Rod, Flash Fire, Storm Drain: 50% chance)
+    let rolled = rollRouteEncounter(this.currentRoute);
+    if (ovFx.pullType && Math.random() < 0.5) {
+      const matchingEntries = this.currentRoute.encounters.filter((enc) => {
+        const sp = SPECIES_BY_SLUG[enc.slug];
+        return sp ? sp.types.includes(ovFx.pullType!) : false;
+      });
+      if (matchingEntries.length > 0) {
+        const totalW = matchingEntries.reduce((acc, e) => acc + e.weight, 0);
+        let r = Math.random() * totalW;
+        let picked = matchingEntries[0];
+        for (const entry of matchingEntries) {
+          r -= entry.weight;
+          if (r <= 0) {
+            picked = entry;
+            break;
+          }
+        }
+        const span = Math.max(0, picked.maxLevel - picked.minLevel);
+        rolled = {
+          slug: picked.slug,
+          level: picked.minLevel + Math.floor(Math.random() * (span + 1)),
+        };
+      }
+    }
+
+    const encEntry = this.currentRoute.encounters.find((e) => e.slug === rolled.slug);
+    let level = rolled.level;
+    if (encEntry) {
+      // Official Vital Spirit / Hustle / Pressure: 50% chance for wild Pokémon to appear at max level
+      if (ovFx.maxLevelChance > 0 && Math.random() < ovFx.maxLevelChance) {
+        level = encEntry.maxLevel;
+      } else if (
+        ovFx.avoidLowestLevel &&
+        encEntry.maxLevel > encEntry.minLevel &&
+        level === encEntry.minLevel &&
+        Math.random() < 0.5
+      ) {
+        // Official Keen Eye / Intimidate: avoid lowest-level wilds
+        level = Math.min(encEntry.maxLevel, encEntry.minLevel + 1);
+      }
+    }
+
+    // Official Synchronize: 50% chance to match lead Pokémon's Nature
+    const forcedNatureId =
+      ovFx.synchronizeNatureId && Math.random() < 0.5 ? ovFx.synchronizeNatureId : undefined;
+
     const species = SPECIES_BY_SLUG[rolled.slug] ?? SPECIES_BY_SLUG.starly;
-    const level = rolled.level;
     const instance = createPokemonInstance({
       species,
       level,
       caughtBall: 'pokeball',
+      forcedNatureId,
     });
 
     let sx = this.map.playerSpawn.x + 5;
@@ -1328,7 +1688,7 @@ export class PokeRealmEngine {
       let cand: { x: number; y: number };
       if (nearCenter) {
         const angle = Math.random() * Math.PI * 2;
-        const dist = 3.2 + Math.random() * 5.2;
+        const dist = 3.0 + Math.random() * 4.2;
         cand = {
           x: Math.floor(this.trainerX + Math.cos(angle) * dist),
           y: Math.floor(this.trainerY + Math.sin(angle) * dist),
@@ -1338,7 +1698,7 @@ export class PokeRealmEngine {
       }
       if (!isTileWalkable(this.map, cand.x, cand.y)) continue;
       const distPlayer = Math.hypot(cand.x - this.trainerX, cand.y - this.trainerY);
-      if (distPlayer < (nearCenter ? 2.6 : 4.5)) continue;
+      if (distPlayer < (nearCenter ? 2.4 : 4.5)) continue;
       const tooClose = this.wilds.some(
         (w) => !w.caughtFlag && Math.hypot(w.x - cand.x, w.y - cand.y) < 1.8
       );
@@ -1374,6 +1734,11 @@ export class PokeRealmEngine {
       autoCatchRetryCooldown: 0,
       caughtFlag: false,
     });
+
+    if (instance.isShiny && this.phase === 'playing') {
+      this.save.stats.shiniesSeen += 1;
+      this.pushLog(`✨ Um ${species.name} Shiny (Nv.${level}) apareceu na rota!`, 'gold');
+    }
   }
 
   private spawnBurst(gx: number, gy: number, gz: number, color: string, count: number): void {
@@ -1484,10 +1849,21 @@ export class PokeRealmEngine {
   private updatePlaying(dt: number): void {
     const isSafeZone = Boolean(this.currentRoute.isSafeZone);
 
-    // Respawn pool (disabled inside safe zones like Centro Pokémon)
+    // Auto-farm return from Pokémon Center back to the last adventure route
+    if (isSafeZone && this.autoBattle && this.autoReturnPending && !this.battlePaused) {
+      this.pokeCenterAutoReturnTimer -= dt;
+      if (this.pokeCenterAutoReturnTimer <= 0) {
+        this.returnFromPokemonCenter();
+        return;
+      }
+    }
+
+    // Respawn pool (disabled inside safe zones like Centro Pokémon; Swarm boosts encounter rate by +30%)
     if (!isSafeZone) {
+      const ovFx = getOverworldAbilityEffects(this.save.party[0]);
+      const respawnInterval = 1.2 / Math.max(1, ovFx.spawnSpeedMultiplier);
       this.spawnTimer += dt;
-      if (this.spawnTimer >= 1.2) {
+      if (this.spawnTimer >= respawnInterval) {
         this.spawnTimer = 0;
         const aliveCount = this.wilds.filter((w) => !w.caughtFlag && w.koTimer <= 0).length;
         if (aliveCount < WILD_TARGET_COUNT) {
@@ -1847,13 +2223,11 @@ export class PokeRealmEngine {
 
     this.markSeen(target.instance.speciesSlug);
 
-    // Check auto-capture config BEFORE attacking again!
+    // Check auto-capture config BEFORE attacking again (Star Rank + Shiny filters)!
     const rule = this.save.ballConfig.rules[target.instance.speciesSlug];
     if (rule?.autoCatch && target.autoCatchRetryCooldown <= 0) {
-      const hpPercent = (target.instance.currentHp / Math.max(1, target.instance.maxHp)) * 100;
-      const shouldThrow =
-        target.instance.currentHp === 1 || hpPercent <= (rule.maxHpPercent ?? 100);
-      if (shouldThrow) {
+      const targetStars = getIvStarRank(target.instance.ivs);
+      if (shouldAutoCatchWild(rule, targetStars, target.instance.isShiny)) {
         const thrown = this.throwBallAtTarget(rule.ball, true);
         if (thrown) return;
         target.autoCatchRetryCooldown = 2.0;
@@ -1864,28 +2238,31 @@ export class PokeRealmEngine {
     const leadSpecies = SPECIES_BY_SLUG[lead.speciesSlug];
     const wildSpecies = SPECIES_BY_SLUG[target.instance.speciesSlug];
     if (!leadSpecies || !wildSpecies) return;
+    const routeWeather = this.currentRoute.weather ?? 'none';
 
     this.followerAttackCooldown -= dt;
     target.attackCooldown -= dt;
 
-    const piedadeApplies = shouldUsePiedadeForTarget(
-      this.save.piedadeActive,
-      this.save.piedadeConfig,
-      target.instance.speciesSlug
-    );
+    const piedadeApplies =
+      partyHasFalseSwipe(this.save.party) &&
+      shouldUsePiedadeForTarget(
+        this.save.piedadeActive,
+        this.save.piedadeConfig,
+        target.instance.speciesSlug
+      );
 
     // Lead Pokémon attacks!
     if (this.followerAttackCooldown <= 0) {
       this.followerAttackCooldown = 1.05;
 
-      // Avoid burning 50 PokéGold repeatedly if wild is already at 1 HP & Piedade applies to this species!
+      // Hold attack if wild is already at 1 HP & False Swipe applies to this species!
       if (piedadeApplies && target.instance.currentHp <= 1) {
         if (target.autoCatchRetryCooldown <= 0) {
           this.addFloatingText('Aguardando captura (1 HP)', target.x, target.y, 44, '#fde047', 0.85);
           target.autoCatchRetryCooldown = 1.8;
         }
       } else {
-        const moveId = selectBestMove(lead, wildSpecies);
+        const moveId = selectBestMove(lead, wildSpecies, routeWeather);
         const move = MOVES[moveId] ?? MOVES.tackle;
         const leadStats = getInstanceStats(lead, leadSpecies);
         const wildStats = getInstanceStats(target.instance, wildSpecies);
@@ -1899,11 +2276,16 @@ export class PokeRealmEngine {
           attackerStatus: lead.status,
           attackerAbilityId: leadAbilityId,
           attackerHpRatio: lead.currentHp / Math.max(1, lead.maxHp),
+          attackerGender: lead.gender,
           defenderTypes: wildSpecies.types,
           defenderStats: wildStats,
           defenderStatus: target.instance.status,
           defenderAbilityId: wildAbilityId,
+          defenderHpRatio: target.instance.currentHp / Math.max(1, target.instance.maxHp),
+          defenderGender: target.instance.gender,
           move,
+          weather: routeWeather,
+          isOverworldAuto: true,
         });
 
         let appliedDmg = dmgRes.damage;
@@ -1954,7 +2336,8 @@ export class PokeRealmEngine {
             move.statusEffect.condition,
             wildSpecies.types,
             target.instance.status,
-            wildAbilityId
+            wildAbilityId,
+            routeWeather
           ).ok &&
           !(move.id === 'thunder_wave' && wildSpecies.types.includes('ground')) &&
           !(
@@ -1989,7 +2372,7 @@ export class PokeRealmEngine {
           this.save.stats.piedadeTriggers += 1;
           target.piedadeProtected = true;
           this.addFloatingText(
-            `PIEDADE! 1 HP (-${PIEDADE_COST}₽)`,
+            'FALSE SWIPE! 1 HP',
             target.x,
             target.y,
             52,
@@ -1999,17 +2382,11 @@ export class PokeRealmEngine {
           this.spawnBurst(target.x, target.y, 20, '#fef08a', 18);
           soundEngine.playPiedadeSave();
           this.pushLog(
-            `Piedade salvou ${target.instance.nickname} com 1 HP! (-${PIEDADE_COST} PokéGold)`,
+            `False Swipe manteve ${target.instance.nickname} com 1 HP!`,
             'piedade'
           );
           this.persist();
         } else {
-          if (piedadeRes.insufficientFunds) {
-            this.pushLog(
-              `PokéGold insuficiente para Piedade (precisa de ${PIEDADE_COST}₽)!`,
-              'warn'
-            );
-          }
 
           const dmgColor = dmgRes.isCritical
             ? '#facc15'
@@ -2079,7 +2456,7 @@ export class PokeRealmEngine {
             this.save.stats.pokegoldSpent += tickRes.pokegoldSpent;
             this.save.stats.piedadeTriggers += 1;
             target.piedadeProtected = true;
-            this.addFloatingText(`PIEDADE! 1 HP (-${PIEDADE_COST}₽)`, target.x, target.y, 52, '#fde047', 1.0);
+            this.addFloatingText('FALSE SWIPE! 1 HP', target.x, target.y, 52, '#fde047', 1.0);
             soundEngine.playPiedadeSave();
           } else {
             const stCol = STATUS_META_PT[target.instance.status].color;
@@ -2145,11 +2522,16 @@ export class PokeRealmEngine {
         attackerStatus: target.instance.status,
         attackerAbilityId: wildAbilityId,
         attackerHpRatio: target.instance.currentHp / Math.max(1, target.instance.maxHp),
+        attackerGender: target.instance.gender,
         defenderTypes: leadSpecies.types,
         defenderStats: leadStats,
         defenderStatus: lead.status,
         defenderAbilityId: leadAbilityId,
+        defenderHpRatio: lead.currentHp / Math.max(1, lead.maxHp),
+        defenderGender: lead.gender,
         move: wildMove,
+        weather: routeWeather,
+        isOverworldAuto: true,
       });
 
       let applied = retDmg.damage;
@@ -2235,6 +2617,7 @@ export class PokeRealmEngine {
         : `Todos os seus Pokémon desmaiaram! Você reapareceu no Centro Pokémon com a equipe curada e perdeu ${lostGold} PokéGold (10%).`,
       'warn'
     );
+    this.scheduleAutoReturnFromPokeCenter(1.8);
     this.persist();
     this.emitHud();
   }
@@ -2257,11 +2640,16 @@ export class PokeRealmEngine {
     });
     this.save.party[0] = expRes.updated;
     this.save.stats.defeated += 1;
+    if (!this.save.speciesDefeatedCounts) {
+      this.save.speciesDefeatedCounts = {};
+    }
+    this.save.speciesDefeatedCounts[target.instance.speciesSlug] =
+      (this.save.speciesDefeatedCounts[target.instance.speciesSlug] ?? 0) + 1;
     // Track defeated Pokémon by elemental type and advance unlocked Gym rematch counters
     for (const t of defeatedSpecies.types) {
       this.save.defeatedByType[t] = (this.save.defeatedByType[t] ?? 0) + 1;
     }
-    for (const gym of SINNOH_GYMS) {
+    for (const gym of ALL_SINNOH_GYMS) {
       if (
         this.save.defeatedGymIds.includes(gym.id) &&
         defeatedSpecies.types.includes(gym.type)
@@ -2288,6 +2676,7 @@ export class PokeRealmEngine {
     );
 
     if (expRes.evolvedTo && expRes.evolvedFrom) {
+      this.save.evolutionsTriggered = (this.save.evolutionsTriggered ?? 0) + 1;
       soundEngine.playLevelUp();
       this.spawnBurst(this.followerX, this.followerY, 32, '#facc15', 26);
       this.spawnBurst(this.followerX, this.followerY, 20, '#fef08a', 18);
@@ -2310,6 +2699,14 @@ export class PokeRealmEngine {
         'levelup'
       );
       this.persist();
+      this.onEvolution?.({
+        oldSlug: expRes.evolvedFrom.slug,
+        oldName: expRes.evolvedFrom.name,
+        newSlug: expRes.evolvedTo.slug,
+        newName: expRes.evolvedTo.name,
+        isShiny: expRes.updated.isShiny,
+        level: expRes.updated.level,
+      });
     } else if (expRes.leveledUp) {
       soundEngine.playLevelUp();
       this.spawnBurst(this.followerX, this.followerY, 22, '#38bdf8', 22);
@@ -2352,8 +2749,13 @@ export class PokeRealmEngine {
       this.pushLog('Um PokéGold caiu no chão! (chance 10%)', 'gold');
     }
 
-    // 0.01% (0.0001) ultra-rare drop chance for a matching Elemental Evolution Stone / Link Stone!
-    const droppedStone = rollEvolutionStoneDrop(defeatedSpecies.types);
+    // 0.01% (0.0001) ultra-rare drop chance (2x with Compound Eyes / Super Luck lead!)
+    const ovEffects = getOverworldAbilityEffects(this.save.party[0]);
+    const droppedStone = rollEvolutionStoneDrop(
+      defeatedSpecies.types,
+      Math.random,
+      ovEffects.stoneDropMultiplier
+    );
     if (droppedStone) {
       this.save.evolutionStones[droppedStone] =
         (this.save.evolutionStones[droppedStone] ?? 0) + 1;
@@ -2369,7 +2771,7 @@ export class PokeRealmEngine {
         1.15
       );
       this.pushLog(
-        `💎 DROP ULTRA-RARO (0,01%)! ${defeatedSpecies.name} derrubou ${stoneDef.name}!`,
+        `💎 DROP ULTRA-RARO! ${defeatedSpecies.name} derrubou ${stoneDef.name}!`,
         'gold'
       );
     }
@@ -2421,6 +2823,11 @@ export class PokeRealmEngine {
             this.save.party = stored.party;
             this.save.pcBox = stored.pcBox;
             this.save.stats.caught += 1;
+            if (!this.save.speciesCaughtCounts) {
+              this.save.speciesCaughtCounts = {};
+            }
+            this.save.speciesCaughtCounts[caughtInstance.speciesSlug] =
+              (this.save.speciesCaughtCounts[caughtInstance.speciesSlug] ?? 0) + 1;
             const prevProg = getRouteProgress(this.save.routeProgress, this.currentRoute.id);
             this.save.routeProgress[this.currentRoute.id] = {
               ...prevProg,
@@ -2552,6 +2959,9 @@ export class PokeRealmEngine {
       floaroma: '#243a2b',
       windworks: '#1c2f36',
       forest: '#14241a',
+      marsh: '#182b24',
+      snow: '#213447',
+      coast: '#163547',
       pokecenter: '#1c2a26',
     };
     ctx.fillStyle = biomeBg[this.map.biome] ?? '#203126';
@@ -2755,6 +3165,11 @@ export class PokeRealmEngine {
           label: 'PC Box',
           color: '#fde047',
         },
+        {
+          pos: POKECENTER_LANDMARKS.questProfessor,
+          label: 'Prof. Quests · Missões',
+          color: '#fbbf24',
+        },
       ];
       ctx.save();
       ctx.textAlign = 'center';
@@ -2788,6 +3203,87 @@ export class PokeRealmEngine {
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, pos.sx, pos.sy - ft.z);
       ctx.restore();
+    }
+
+    ctx.restore();
+
+    // Pass 5: Screen-space atmospheric Overworld Weather overlay
+    this.drawWeatherOverlay(ctx);
+  }
+
+  private drawWeatherOverlay(ctx: CanvasRenderingContext2D): void {
+    const weather = this.currentRoute.weather;
+    if (!weather || weather === 'none') return;
+
+    ctx.save();
+    ctx.scale(this.dpr, this.dpr);
+    const w = this.viewW;
+    const h = this.viewH;
+    const t = this.worldTime;
+
+    if (weather === 'sun') {
+      const grad = ctx.createRadialGradient(w * 0.88, h * 0.08, 20, w * 0.82, h * 0.14, Math.max(w, h) * 0.72);
+      grad.addColorStop(0, 'rgba(254, 240, 138, 0.28)');
+      grad.addColorStop(0.45, 'rgba(251, 191, 36, 0.11)');
+      grad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = 'rgba(254, 249, 195, 0.35)';
+      for (let i = 0; i < 18; i++) {
+        const px = ((i * 197 + t * 18) % (w + 60)) - 30;
+        const py = ((i * 113 + Math.sin(t * 0.9 + i) * 28) % h + h) % h;
+        const r = 1.6 + (i % 3) * 0.9;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (weather === 'rain') {
+      ctx.fillStyle = 'rgba(14, 42, 74, 0.14)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.42)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      for (let i = 0; i < 88; i++) {
+        const speed = 520 + (i % 5) * 70;
+        const rx = ((i * 131 - t * 140) % (w + 120) + (w + 120)) % (w + 120) - 60;
+        const ry = ((i * 89 + t * speed) % (h + 80)) - 40;
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - 7, ry + 20);
+      }
+      ctx.stroke();
+    } else if (weather === 'sandstorm') {
+      ctx.fillStyle = 'rgba(161, 98, 7, 0.14)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(253, 224, 150, 0.36)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < 42; i++) {
+        const sx = ((i * 173 + t * (280 + (i % 4) * 55)) % (w + 160)) - 80;
+        const sy = ((i * 97 + Math.sin(t * 2.2 + i) * 18) % h + h) % h;
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + 28 + (i % 3) * 12, sy + 4);
+      }
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(254, 240, 180, 0.42)';
+      for (let i = 0; i < 36; i++) {
+        const sx = ((i * 149 + t * 230) % (w + 40)) - 20;
+        const sy = ((i * 71 + t * 35) % h + h) % h;
+        ctx.fillRect(sx, sy, 2.2, 2.2);
+      }
+    } else if (weather === 'hail') {
+      ctx.fillStyle = 'rgba(14, 116, 144, 0.11)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(224, 247, 255, 0.72)';
+      for (let i = 0; i < 60; i++) {
+        const drift = Math.sin(t * 1.8 + i) * 24;
+        const sx = ((i * 163 - t * 65 + drift) % (w + 60) + (w + 60)) % (w + 60) - 30;
+        const sy = ((i * 97 + t * (135 + (i % 4) * 28)) % (h + 40)) - 20;
+        const r = 1.6 + (i % 3) * 0.9;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     ctx.restore();
@@ -2841,9 +3337,13 @@ export class PokeRealmEngine {
         floaroma: ['#6dc459', '#75cc60', '#67bc53', '#7bd366'],
         windworks: ['#58a664', '#60af6c', '#529d5e', '#66b673'],
         forest: ['#356b3c', '#3b7342', '#306337', '#407a47'],
+        marsh: ['#3c694a', '#427352', '#355f42', '#477a58'],
+        snow: ['#dbeaf5', '#e4f1fa', '#d2e4f2', '#ebf5fc'],
+        coast: ['#5db562', '#66bf6b', '#56ad5b', '#6dc772'],
       };
       topColor = (pal[biome] ?? pal.meadow)[tile.variant];
       if (biome === 'cave') strokeColor = 'rgba(22, 20, 30, 0.32)';
+      else if (biome === 'snow') strokeColor = 'rgba(120, 160, 195, 0.25)';
     } else if (tile.kind === 'tall_grass') {
       const pal: Record<string, string[]> = {
         meadow: ['#4e963d', '#549f42', '#498f39', '#57a445'],
@@ -2852,6 +3352,9 @@ export class PokeRealmEngine {
         floaroma: ['#54ad46', '#5cb64e', '#4fa541', '#62bc54'],
         windworks: ['#448f50', '#4c9858', '#3f874a', '#52a05f'],
         forest: ['#26522d', '#2b5b33', '#224a28', '#306138'],
+        marsh: ['#284d37', '#2f5740', '#234430', '#356047'],
+        snow: ['#bad8ed', '#c4e0f2', '#b0d1e8', '#cde5f6'],
+        coast: ['#469952', '#4ea35a', '#408f4c', '#55ab62'],
       };
       topColor = (pal[biome] ?? pal.meadow)[tile.variant];
     } else if (tile.kind === 'path') {
@@ -2859,21 +3362,34 @@ export class PokeRealmEngine {
         cave: ['#6c6678', '#645f70', '#736d80', '#5e596a'],
         hills: ['#bfa57e', '#b59a73', '#c6ad86', '#ae926b'],
         forest: ['#8f7b5d', '#867254', '#988364', '#7e6a4e'],
+        marsh: ['#75644d', '#6d5c46', '#7d6c54', '#665641'],
+        snow: ['#b5c9db', '#adc2d4', '#bed2e3', '#a6bccf'],
+        coast: ['#dfd0a4', '#d7c79a', '#e6d8ae', '#cfc091'],
         default: ['#d1ba91', '#c9b187', '#d5c09a', '#c3aa80'],
       };
       topColor = (pal[biome] ?? pal.default)[tile.variant];
-      strokeColor = biome === 'cave' ? 'rgba(30, 26, 40, 0.32)' : 'rgba(110, 88, 56, 0.24)';
+      strokeColor = biome === 'cave' ? 'rgba(30, 26, 40, 0.32)' : biome === 'snow' ? 'rgba(100, 130, 160, 0.25)' : 'rgba(110, 88, 56, 0.24)';
     } else if (tile.kind === 'sand') {
       const shades =
         biome === 'cave'
           ? ['#686173', '#605a6b', '#70697b', '#5a5464']
-          : ['#e0cd95', '#d7c38a', '#e3d19d', '#cfb980'];
+          : biome === 'marsh'
+            ? ['#695a46', '#61523f', '#72624d', '#5a4c3a']
+            : biome === 'snow'
+              ? ['#c2dff2', '#b9d8ed', '#cbe5f5', '#b0d1e8']
+              : ['#e0cd95', '#d7c38a', '#e3d19d', '#cfb980'];
       topColor = shades[tile.variant];
       strokeColor = 'rgba(140, 114, 68, 0.18)';
     } else if (tile.kind === 'water') {
       const shimmer = Math.sin(this.worldTime * 2.2 + tile.x * 0.6 + tile.y * 0.7) * 0.5 + 0.5;
       if (biome === 'cave') {
         topColor = shimmer > 0.55 ? '#2d6a9f' : '#245b8a';
+      } else if (biome === 'marsh') {
+        topColor = shimmer > 0.55 ? '#2d756e' : '#24635d';
+      } else if (biome === 'snow') {
+        topColor = shimmer > 0.55 ? '#67c3e8' : '#53b4de';
+      } else if (biome === 'coast') {
+        topColor = shimmer > 0.55 ? '#22b8dc' : '#18a3c7';
       } else if (biome === 'windworks') {
         topColor = shimmer > 0.55 ? '#38bdf8' : '#2ea9e0';
       } else {
@@ -2881,7 +3397,7 @@ export class PokeRealmEngine {
       }
       strokeColor = 'rgba(255,255,255,0.12)';
     } else if (tile.kind === 'flower') {
-      topColor = biome === 'forest' ? '#3d7844' : biome === 'floaroma' ? '#74cb60' : '#6db854';
+      topColor = biome === 'forest' ? '#3d7844' : biome === 'floaroma' ? '#74cb60' : biome === 'coast' ? '#5db562' : '#6db854';
     } else if (tile.kind === 'center_floor') {
       const shades = ['#ebe4d4', '#e4dcc9', '#efe9dc', '#dfd6c2'];
       topColor = shades[tile.variant];
@@ -2983,9 +3499,28 @@ export class PokeRealmEngine {
       return c;
     }
 
-    const baseStroke = biome === 'forest' ? '#173d21' : '#2c6b27';
-    const tipA = biome === 'forest' ? '#43a056' : '#6fc955';
-    const tipB = biome === 'forest' ? '#2e7d40' : '#4fa63e';
+    const baseStroke =
+      biome === 'forest' || biome === 'marsh'
+        ? '#173d21'
+        : biome === 'snow'
+          ? '#648cb0'
+          : '#2c6b27';
+    const tipA =
+      biome === 'forest'
+        ? '#43a056'
+        : biome === 'marsh'
+          ? '#4b9e70'
+          : biome === 'snow'
+            ? '#e2f2fc'
+            : '#6fc955';
+    const tipB =
+      biome === 'forest'
+        ? '#2e7d40'
+        : biome === 'marsh'
+          ? '#327855'
+          : biome === 'snow'
+            ? '#a9d5f0'
+            : '#4fa63e';
     const tufts = [-10, -2, 6, 12];
     for (let i = 0; i < tufts.length; i++) {
       const ox = 22 + tufts[i];
@@ -3379,6 +3914,122 @@ export class PokeRealmEngine {
       ctx.beginPath();
       ctx.arc(5, -11, 2.4, 0, Math.PI * 2);
       ctx.fill();
+    } else if (prop === 'quest_professor') {
+      // Professor Oak inspired Quest NPC (white lab coat, warm vest, red tie, silver-grey swept hair, research clipboard & quest badge)
+      ctx.fillStyle = 'rgba(0,0,0,0.24)';
+      ctx.beginPath();
+      ctx.ellipse(0, 5, 16, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Research stand/pedestal beside the Professor
+      ctx.fillStyle = '#78350f';
+      ctx.strokeStyle = '#291507';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(10, -14, 12, 16);
+      ctx.strokeRect(10, -14, 12, 16);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(12, -17, 9, 4);
+      ctx.strokeRect(12, -17, 9, 4);
+
+      // Shoes & brown slacks
+      ctx.fillStyle = '#3f2e22';
+      ctx.fillRect(-6, -2, 5, 5);
+      ctx.fillRect(1, -2, 5, 5);
+      ctx.fillStyle = '#7c5338';
+      ctx.strokeStyle = '#291b12';
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(-6.5, -13, 5.5, 11);
+      ctx.fillRect(1, -13, 5.5, 11);
+      ctx.strokeRect(-6.5, -13, 5.5, 11);
+      ctx.strokeRect(1, -13, 5.5, 11);
+
+      // White Lab Coat (open front showing beige/tan sweater vest & red tie)
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(-11, -30, 22, 22, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // Tan vest & crisp shirt collar + classic Professor Oak burgundy/red tie
+      ctx.fillStyle = '#d6b485';
+      ctx.fillRect(-4.5, -28, 9, 14);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-4, -29);
+      ctx.lineTo(0, -25);
+      ctx.lineTo(4, -29);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-1.3, -26, 2.6, 9);
+
+      // Lab coat lapels & pockets
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(-9, -18, 4, 4);
+      ctx.strokeRect(5, -18, 4, 4);
+
+      // Clipboard in left hand
+      ctx.fillStyle = '#b45309';
+      ctx.strokeStyle = '#451a03';
+      ctx.lineWidth = 1.3;
+      ctx.fillRect(-15, -23, 7, 9);
+      ctx.strokeRect(-15, -23, 7, 9);
+      ctx.fillStyle = '#fefce8';
+      ctx.fillRect(-14, -21.5, 5, 6);
+
+      // Head (warm skin tone)
+      ctx.fillStyle = '#fcd5b5';
+      ctx.strokeStyle = '#432818';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, -37, 8.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Iconic swept silver-grey Professor Oak hair
+      ctx.fillStyle = '#cbd5e1';
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, -39.5, 8.6, Math.PI * 0.95, Math.PI * 2.05);
+      ctx.lineTo(9.5, -36);
+      ctx.lineTo(6.5, -34.5);
+      ctx.lineTo(0, -39);
+      ctx.lineTo(-6.5, -34.5);
+      ctx.lineTo(-9.5, -36);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Friendly eyebrows, eyes & warm smile
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-4.6, -39.2, 3.2, 1.2);
+      ctx.fillRect(1.4, -39.2, 3.2, 1.2);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-3.8, -37.2, 1.8, 2);
+      ctx.fillRect(2, -37.2, 1.8, 2);
+      ctx.strokeStyle = '#7c2d12';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(0, -33.8, 2.6, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+
+      // Golden Quest '!' floating marker badge above Professor
+      ctx.fillStyle = '#facc15';
+      ctx.strokeStyle = '#713f12';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, -54, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#422006';
+      ctx.font = '800 10px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', 0, -53.5);
     } else if (prop === 'bench') {
       // Cozy lounge bench for players
       ctx.fillStyle = 'rgba(0,0,0,0.2)';
@@ -3483,17 +4134,53 @@ export class PokeRealmEngine {
     ctx.drawImage(sprite, -25, -45, 50, 50);
     ctx.restore();
 
+    // Animated Shiny sparkles around Shiny partner Pokémon
+    if (lead.isShiny) {
+      this.drawShinySparkles(ctx, this.worldTime * 2.6, 20, -24);
+    }
+
     // Tiny overhead name + Lv
     ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(15,23,18,0.85)';
-    const label = `${lead.nickname} Lv.${lead.level}`;
+    const label = `${lead.isShiny ? '✨ ' : ''}${lead.nickname} Lv.${lead.level}`;
     ctx.strokeText(label, 0, -52);
-    ctx.fillStyle = '#a7f3d0';
+    ctx.fillStyle = lead.isShiny ? '#fef08a' : '#a7f3d0';
     ctx.fillText(label, 0, -52);
 
     ctx.restore();
+  }
+
+  private drawShinySparkles(
+    ctx: CanvasRenderingContext2D,
+    phase: number,
+    radius: number,
+    centerY: number
+  ): void {
+    const colors = ['#fef08a', '#ffffff', '#67e8f9'];
+    for (let i = 0; i < 3; i++) {
+      const ang = phase + (i * Math.PI * 2) / 3;
+      const sx = Math.cos(ang) * radius;
+      const sy = centerY + Math.sin(ang * 1.3) * 11;
+      const pulse = 0.55 + 0.45 * Math.sin(phase * 2.4 + i * 2.1);
+      const r = 3.2 * pulse + 1.4;
+      ctx.save();
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.globalAlpha = 0.6 + 0.4 * pulse;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - r);
+      ctx.lineTo(sx + r * 0.32, sy - r * 0.32);
+      ctx.lineTo(sx + r, sy);
+      ctx.lineTo(sx + r * 0.32, sy + r * 0.32);
+      ctx.lineTo(sx, sy + r);
+      ctx.lineTo(sx - r * 0.32, sy + r * 0.32);
+      ctx.lineTo(sx - r, sy);
+      ctx.lineTo(sx - r * 0.32, sy - r * 0.32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   private drawWildEntity(ctx: CanvasRenderingContext2D, w: WildEntity): void {
@@ -3501,10 +4188,20 @@ export class PokeRealmEngine {
     const sprite = getPokemonCanvas(w.instance.speciesSlug, w.instance.isShiny);
     const isTarget = w.instance.uid === this.activeTargetUid;
     const isKo = w.koTimer > 0;
+    const isFiveStarIv = getIvStarRank(w.instance.ivs) === 5;
     const bob = isKo ? 0 : Math.abs(Math.sin(w.walkPhase * 8 + this.worldTime * 2)) * 2.5;
 
     ctx.save();
     ctx.translate(pos.sx, pos.sy);
+
+    // Subtle golden ground aura for wild 5-star IV Pokémon
+    if (isFiveStarIv && !isKo) {
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 16, 7.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     if (isTarget && !isKo) {
       ctx.strokeStyle = w.instance.currentHp === 1 ? '#fde047' : '#f87171';
@@ -3537,6 +4234,11 @@ export class PokeRealmEngine {
     ctx.restore();
 
     if (!isKo) {
+      // Animated Shiny sparkles around Shiny wild Pokémon
+      if (w.instance.isShiny) {
+        this.drawShinySparkles(ctx, this.worldTime * 3.0 + w.walkPhase, 18, -22);
+      }
+
       // Overhead HP bar & Level
       const hpRatio = Math.max(0, Math.min(1, w.instance.currentHp / Math.max(1, w.instance.maxHp)));
       const barW = 36;
@@ -3557,10 +4259,20 @@ export class PokeRealmEngine {
       ctx.textAlign = 'center';
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(15,23,18,0.85)';
-      const label = `${w.instance.isShiny ? '★ ' : ''}${w.instance.nickname} Lv.${w.instance.level}`;
+      const label = `${w.instance.isShiny ? '✨ ' : ''}${w.instance.nickname} Lv.${w.instance.level}`;
       ctx.strokeText(label, 0, -54);
       ctx.fillStyle = w.instance.isShiny ? '#fef08a' : '#f8f5ed';
       ctx.fillText(label, 0, -54);
+
+      // 5-Star IV golden stars right above the wild Pokémon's name!
+      if (isFiveStarIv) {
+        ctx.font = '800 10px "Plus Jakarta Sans", sans-serif';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(15, 23, 18, 0.92)';
+        ctx.strokeText('★★★★★', 0, -66);
+        ctx.fillStyle = '#facc15';
+        ctx.fillText('★★★★★', 0, -66);
+      }
     }
 
     ctx.restore();
@@ -3730,6 +4442,7 @@ export class PokeRealmEngine {
       speedMultiplier: this.speedMultiplier,
       muted: soundEngine.isMuted(),
       autoBattle: this.autoBattle,
+      autoReturnFromCenter: this.save.autoReturnFromCenter,
       party: this.save.party.map((p) => ({
         ...p,
         ivs: { ...p.ivs },
@@ -3752,6 +4465,11 @@ export class PokeRealmEngine {
       },
       seenSpecies: [...this.save.seenSpecies],
       caughtSpecies: [...this.save.caughtSpecies],
+      speciesDefeatedCounts: { ...(this.save.speciesDefeatedCounts ?? {}) },
+      speciesCaughtCounts: { ...(this.save.speciesCaughtCounts ?? {}) },
+      claimedQuestIds: [...(this.save.claimedQuestIds ?? [])],
+      evolutionsTriggered: this.save.evolutionsTriggered ?? 0,
+      currentWeather: this.currentRoute.weather ?? 'none',
       currentRouteId: this.currentRoute.id,
       lastAdventureRouteId: this.save.lastAdventureRouteId,
       unlockedRouteIds: [...this.save.unlockedRouteIds],
@@ -3759,14 +4477,17 @@ export class PokeRealmEngine {
       routeProgress: routeProgressCopy,
       defeatedGymIds: [...this.save.defeatedGymIds],
       gymClears: { ...this.save.gymClears },
+      gymPoints: { ...this.save.gymPoints },
       gymDynamicTeams: dynamicTeamsCopy,
       gymRematchDefeats: { ...this.save.gymRematchDefeats },
       defeatedByType: { ...this.save.defeatedByType },
       trainerPoints: this.save.trainerPoints,
+      unlockedRegionIds: [...this.save.unlockedRegionIds],
       badges: [...this.save.badges],
       bagBalls: { ...this.save.bagBalls },
       bagItems: { ...this.save.bagItems },
       ownedTms: { ...this.save.ownedTms },
+      unlockedShopTms: [...this.save.unlockedShopTms],
       evolutionStones: { ...this.save.evolutionStones },
       abilityItems: { ...this.save.abilityItems },
       stats: { ...this.save.stats },

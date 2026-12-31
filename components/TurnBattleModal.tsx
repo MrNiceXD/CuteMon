@@ -6,16 +6,21 @@ import {
   Award,
   Backpack,
   ChevronRight,
+  CloudRain,
   Disc3,
   Flame,
   LogOut,
   Repeat,
+  ScrollText,
   Snowflake,
   Sparkles,
+  Sun,
   Swords,
   Trophy,
+  Wind,
   Zap,
 } from 'lucide-react';
+import { WEATHER_META_PT } from '@/lib/game/abilities';
 import { soundEngine } from '@/lib/game/audio';
 import {
   BattleAnimStep,
@@ -32,23 +37,30 @@ import { getExpForLevel, getTypeEffectiveness, STATUS_META_PT } from '@/lib/game
 import { BATTLE_ITEMS } from '@/lib/game/tms';
 import {
   BattleItemId,
+  EvolutionEvent,
   PokemonInstance,
+  BattleStatStages,
   StatusCondition,
   TrainerBattleDef,
+  WeatherType,
 } from '@/lib/game/types';
+import { GymArenaBackdrop } from './GymArenaBackdrop';
 import { ItemSprite, PokeGoldIcon, PokemonSprite } from './SpriteIcon';
 
 interface TurnBattleModalProps {
   battleDef: TrainerBattleDef;
   playerParty: PokemonInstance[];
   bagItems: Record<BattleItemId, number>;
+  initialWeather?: WeatherType;
   onFinish: (payload: {
     outcome: 'victory' | 'defeat' | 'forfeit';
     battleDef: TrainerBattleDef;
     updatedParty: PokemonInstance[];
     updatedBagItems: Record<BattleItemId, number>;
     seenEnemySlugs: string[];
+    defeatedEnemySlugs: string[];
     evolvedSlugs: string[];
+    evolutionEvents: EvolutionEvent[];
     rewardTmId?: string;
   }) => void;
 }
@@ -199,6 +211,40 @@ function StatusTag({ status }: { status: StatusCondition }) {
   );
 }
 
+const STAGE_BADGE_LABELS: Array<{ key: keyof BattleStatStages; label: string }> = [
+  { key: 'atk', label: 'ATQ' },
+  { key: 'def', label: 'DEF' },
+  { key: 'spa', label: 'ATQ.E' },
+  { key: 'spd', label: 'DEF.E' },
+  { key: 'spe', label: 'VEL' },
+];
+
+function StatStagePills({ stages }: { stages?: BattleStatStages }) {
+  if (!stages) return null;
+  const active = STAGE_BADGE_LABELS.filter((item) => stages[item.key] !== 0);
+  if (active.length === 0) return null;
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1">
+      {active.map(({ key, label }) => {
+        const val = stages[key];
+        const positive = val > 0;
+        return (
+          <span
+            key={key}
+            className={`px-1.5 py-px rounded text-[9px] font-mono font-bold tabular-nums border ${
+              positive
+                ? 'bg-[#22c55e]/20 border-[#4ade80]/50 text-[#86efac]'
+                : 'bg-[#ef4444]/20 border-[#f87171]/50 text-[#fca5a5]'
+            }`}
+          >
+            {label} {positive ? `+${val}` : val}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 function getInitialSnapshot(battle: TurnBattleState): BattleStageSnapshot {
   const firstStep = battle.lastTurnSteps[0];
   if (firstStep) return firstStep.snapshot;
@@ -223,6 +269,9 @@ function getInitialSnapshot(battle: TurnBattleState): BattleStageSnapshot {
     enemyStatus: e.status,
     enemyIsShiny: e.isShiny,
     enemyAliveFlags: battle.enemyTeam.map((ep) => ep.currentHp > 0),
+    weather: battle.weather,
+    playerStages: { ...battle.playerStages },
+    enemyStages: { ...battle.enemyStages },
   };
 }
 
@@ -230,6 +279,7 @@ export function TurnBattleModal({
   battleDef,
   playerParty,
   bagItems,
+  initialWeather = 'none',
   onFinish,
 }: TurnBattleModalProps) {
   const [battle, setBattle] = useState<TurnBattleState>(() =>
@@ -237,6 +287,7 @@ export function TurnBattleModal({
       def: battleDef,
       playerParty,
       bagItems,
+      initialWeather,
     })
   );
   const [menuTab, setMenuTab] = useState<'fight' | 'bag' | 'switch'>('fight');
@@ -248,6 +299,7 @@ export function TurnBattleModal({
   const [isAnimating, setIsAnimating] = useState<boolean>(() => battle.lastTurnSteps.length > 0);
   const [turnSeq, setTurnSeq] = useState<number>(1);
   const timerRef = useRef<number | null>(null);
+  const logEndRef = useRef<HTMLDivElement | null>(null);
 
   const currentStep: BattleAnimStep | null =
     isAnimating && stepCursor < queue.length ? queue[stepCursor] : null;
@@ -263,6 +315,17 @@ export function TurnBattleModal({
     : queue.length > 0
       ? queue[queue.length - 1].text
       : `${battleDef.title} ${battleDef.name} desafiou você!`;
+
+  // Sync the right-hand Battle Log smoothly to the current choreography beat
+  const visibleBattleLog = useMemo(() => {
+    const hiddenSteps = isAnimating ? Math.max(0, queue.length - 1 - stepCursor) : 0;
+    if (hiddenSteps <= 0) return battle.log;
+    return battle.log.slice(0, Math.max(1, battle.log.length - hiddenSteps));
+  }, [battle.log, isAnimating, queue.length, stepCursor]);
+
+  useEffect(() => {
+    logEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [visibleBattleLog.length]);
 
   // Trigger audio cues and advance playback timer whenever the active step changes
   useEffect(() => {
@@ -421,7 +484,9 @@ export function TurnBattleModal({
       updatedParty: battle.playerParty,
       updatedBagItems: battle.bagItems,
       seenEnemySlugs: battle.seenEnemySlugs,
+      defeatedEnemySlugs: battle.defeatedEnemySlugs,
       evolvedSlugs: battle.evolvedSlugs,
+      evolutionEvents: battle.evolutionEvents,
       rewardTmId: battle.rewardSummary?.tm?.id,
     });
   };
@@ -484,21 +549,31 @@ export function TurnBattleModal({
 
   const animStepKey = `${turnSeq}_${currentStep?.id ?? 'idle'}`;
 
+  const activeWeather = displaySnap.weather ?? 'none';
+  const activeWeatherMeta = activeWeather !== 'none' ? WEATHER_META_PT[activeWeather] : null;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-black/78"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 overflow-hidden bg-[#0a120e]"
       role="dialog"
       aria-modal="true"
       aria-label={`Batalha contra ${battle.def.name}`}
     >
+      {/* Full-viewport thematic Gym / Champion / Route Trainer arena backdrop */}
+      <GymArenaBackdrop
+        gymId={battle.def.gymId}
+        isChampion={battle.def.isChampion}
+        weather={activeWeather}
+      />
+
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-4xl max-h-[95vh] game-panel rounded-xl overflow-hidden flex flex-col border-[#dbc695]/30"
+        className="relative z-10 w-full max-w-6xl max-h-[95vh] game-panel rounded-xl overflow-hidden flex flex-col border-[#dbc695]/35 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
       >
         {/* Top Battle Header */}
-        <div className="px-5 py-2.5 border-b border-[#dbc695]/20 flex items-center justify-between gap-3 bg-[#121c16]">
+        <div className="px-5 py-2.5 border-b border-[#dbc695]/20 flex items-center justify-between gap-3 bg-[#121c16]/95 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             {battle.def.kind === 'gym_leader' ? (
               <Trophy className="w-5 h-5 shrink-0" style={{ color: gymAccent }} />
@@ -515,27 +590,51 @@ export function TurnBattleModal({
             </div>
           </div>
 
-          {/* Opponent Poké Balls Remaining */}
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-[11px] text-[#9fb09a] hidden sm:inline">Equipe rival</span>
-            <div className="flex items-center gap-1.5">
-              {battle.enemyTeam.map((ep, idx) => {
-                const alive = displaySnap.enemyAliveFlags[idx] ?? ep.currentHp > 0;
-                return (
-                  <span
-                    key={ep.uid}
-                    aria-label={`${ep.nickname} (Nv.${ep.level})`}
-                    className={`w-3.5 h-3.5 rounded-full border transition-colors duration-300 ${
-                      alive
-                        ? 'bg-[#ef4444] border-[#fca5a5]'
-                        : 'bg-[#2a332d] border-white/15 opacity-55'
-                    }`}
-                  />
-                );
-              })}
+          <div className="flex items-center gap-3 shrink-0">
+            {activeWeather !== 'none' && activeWeatherMeta && (
+              <div
+                data-testid="battle-weather-badge"
+                className="px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1.5"
+                style={{
+                  backgroundColor: activeWeatherMeta.bgColor,
+                  borderColor: `${activeWeatherMeta.color}66`,
+                  color: activeWeatherMeta.color,
+                }}
+              >
+                {activeWeather === 'sun' && <Sun className="w-3.5 h-3.5" />}
+                {activeWeather === 'rain' && <CloudRain className="w-3.5 h-3.5" />}
+                {activeWeather === 'sandstorm' && <Wind className="w-3.5 h-3.5" />}
+                {activeWeather === 'hail' && <Snowflake className="w-3.5 h-3.5" />}
+                <span>{activeWeatherMeta.name}</span>
+              </div>
+            )}
+
+            {/* Opponent Poké Balls Remaining */}
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-[#9fb09a] hidden sm:inline">Equipe rival</span>
+              <div className="flex items-center gap-1.5">
+                {battle.enemyTeam.map((ep, idx) => {
+                  const alive = displaySnap.enemyAliveFlags[idx] ?? ep.currentHp > 0;
+                  return (
+                    <span
+                      key={ep.uid}
+                      aria-label={`${ep.nickname} (Nv.${ep.level})`}
+                      className={`w-3.5 h-3.5 rounded-full border transition-colors duration-300 ${
+                        alive
+                          ? 'bg-[#ef4444] border-[#fca5a5]'
+                          : 'bg-[#2a332d] border-white/15 opacity-55'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
+
+        {/* 2-Column Battle Body: Left = Arena + Controls | Right = Chronological Battle Log */}
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+          <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
 
         {/* Classic Official Pokémon Diagonal Battle Arena */}
         <motion.div
@@ -623,6 +722,7 @@ export function TurnBattleModal({
                   </span>
                 </div>
               </div>
+              <StatStagePills stages={displaySnap.enemyStages} />
             </div>
 
             {/* TOP-RIGHT: Opponent Platform + Animated Sprite */}
@@ -982,6 +1082,7 @@ export function TurnBattleModal({
                   />
                 </div>
               </div>
+              <StatStagePills stages={displaySnap.playerStages} />
             </div>
           </div>
         </motion.div>
@@ -1387,6 +1488,57 @@ export function TurnBattleModal({
               )}
             </div>
           )}
+        </div>
+          </div>
+
+          {/* RIGHT COLUMN: Chronological Battle Log */}
+          <aside
+            data-testid="trainer-battle-log"
+            className="w-full lg:w-[295px] xl:w-[320px] shrink-0 border-t lg:border-t-0 lg:border-l border-[#dbc695]/20 bg-[#101813] flex flex-col max-h-[210px] lg:max-h-none"
+          >
+            <div className="px-4 py-2.5 border-b border-white/10 bg-[#0d1410] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <ScrollText className="w-4 h-4 text-[#facc15]" />
+                <span className="font-display font-bold text-xs uppercase tracking-wider text-[#f6f1e3]">
+                  Log da Batalha
+                </span>
+              </div>
+              <span className="text-[10px] font-mono tabular-nums text-[#9fb09a]">
+                {visibleBattleLog.length} {visibleBattleLog.length === 1 ? 'evento' : 'eventos'}
+              </span>
+            </div>
+
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-1.5">
+              {visibleBattleLog.map((entry, idx) => {
+                const isLatest = idx === visibleBattleLog.length - 1;
+                const lower = entry.toLowerCase();
+                const accentClass =
+                  lower.includes('vitória') || lower.includes('conquistou') || lower.includes('evoluiu')
+                    ? 'border-l-[#facc15] text-[#fef08a] bg-[#eab308]/10'
+                    : lower.includes('desmaiou') || lower.includes('crítico') || lower.includes('super efetivo')
+                      ? 'border-l-[#fb923c] text-[#fed7aa] bg-[#f97316]/10'
+                      : lower.includes('curou') || lower.includes('recuperou') || lower.includes('reviveu') || lower.includes('exp')
+                        ? 'border-l-[#4ade80] text-[#bbf7d0] bg-[#22c55e]/10'
+                        : lower.includes('queimadura') || lower.includes('veneno') || lower.includes('paralis') || lower.includes('dormir') || lower.includes('congel')
+                          ? 'border-l-[#c084fc] text-[#e9d5ff] bg-[#a855f7]/10'
+                          : 'border-l-white/20 text-[#d8e0d2] bg-white/[0.03]';
+                return (
+                  <div
+                    key={`${idx}_${entry.slice(0, 18)}`}
+                    className={`px-2.5 py-1.5 rounded-r-md border-l-2 text-[11px] leading-snug ${accentClass} ${
+                      isLatest ? 'ring-1 ring-[#eab308]/35 font-medium' : 'opacity-90'
+                    }`}
+                  >
+                    <span className="font-mono text-[9px] text-[#8d9d88] mr-1.5 tabular-nums">
+                      #{idx + 1}
+                    </span>
+                    {entry}
+                  </div>
+                );
+              })}
+              <div ref={logEndRef} />
+            </div>
+          </aside>
         </div>
       </motion.div>
     </div>

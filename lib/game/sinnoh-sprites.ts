@@ -1,3 +1,5 @@
+import { drawSinnohFamilyExt } from './sinnoh-sprites-ext';
+
 export interface SpritePalette {
   main: string;
   dark: string;
@@ -1428,6 +1430,6 @@ export function drawSinnohFamily(
       drawMurkrowLine(ctx, stage, p);
       return true;
     default:
-      return false;
+      return drawSinnohFamilyExt(ctx, family, stage, p);
   }
 }

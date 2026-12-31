@@ -20,11 +20,17 @@ import {
 } from './mechanics';
 
 export { applyDamageWithPiedade, rollPokegoldDrop };
-import { DEFAULT_ROUTE_ID, POKEMON_CENTER_ROUTE_ID } from './routes';
+import {
+  DEFAULT_ROUTE_ID,
+  getTotalGymPoints,
+  POKEMON_CENTER_ROUTE_ID,
+  SINNOH_GYMS,
+} from './routes';
 import {
   BATTLE_ITEMS,
   createDefaultBagItems,
   createEmptyEvolutionStones,
+  DEFAULT_SHOP_TMS,
   EVOLUTION_STONES,
 } from './tms';
 import {
@@ -38,6 +44,8 @@ import {
   PokemonInstance,
   PokemonSpecies,
   RouteEncounterDef,
+  SpeciesBallRule,
+  WeatherType,
   WILD_MAX_LEVEL,
   WILD_MIN_LEVEL,
 } from './types';
@@ -126,9 +134,35 @@ export function shouldUsePiedadeOnSpecies(
 
 export const shouldUsePiedadeForTarget = shouldUsePiedadeOnSpecies;
 
+/**
+ * Returns true if at least one Pokémon currently in the player's active party knows False Swipe.
+ */
+export function partyHasFalseSwipe(party: PokemonInstance[]): boolean {
+  return party.some((pk) => pk.moves.includes('false_swipe'));
+}
+
+/**
+ * Evaluates whether a wild Pokémon matches the player's Star Rank & Shiny auto-catch rules.
+ * Replaces legacy HP threshold rules.
+ */
+export function shouldAutoCatchWild(
+  rule: SpeciesBallRule | undefined,
+  ivStars: number,
+  isShiny: boolean
+): boolean {
+  if (!rule || !rule.autoCatch) return false;
+  if (isShiny && rule.alwaysCatchShiny) return true;
+  if (rule.onlyShiny) return isShiny;
+  if (rule.allowedStars && rule.allowedStars.length > 0) {
+    return rule.allowedStars.includes(ivStars);
+  }
+  return true;
+}
+
 export function selectBestMove(
   attacker: PokemonInstance,
-  defenderSpecies: PokemonSpecies
+  defenderSpecies: PokemonSpecies,
+  weather: WeatherType = 'none'
 ): string {
   const attackerSpecies = SPECIES_BY_SLUG[attacker.speciesSlug];
   let bestId = attacker.moves[0] ?? 'tackle';
@@ -139,7 +173,21 @@ export function selectBestMove(
     if (!move || move.power <= 0) continue;
     const eff = getTypeEffectiveness(move.type, defenderSpecies.types);
     const stab = attackerSpecies?.types.includes(move.type) ? 1.5 : 1.0;
-    const score = move.power * stab * eff;
+    const wMult =
+      weather === 'sun'
+        ? move.type === 'fire'
+          ? 1.5
+          : move.type === 'water'
+            ? 0.5
+            : 1.0
+        : weather === 'rain'
+          ? move.type === 'water'
+            ? 1.5
+            : move.type === 'fire'
+              ? 0.5
+              : 1.0
+          : 1.0;
+    const score = move.power * stab * eff * wMult;
     if (score > bestScore) {
       bestScore = score;
       bestId = moveId;
@@ -257,6 +305,8 @@ export function createPokemonInstance(params: {
   caughtBall?: BallType;
   rng?: RngFn;
   forceShiny?: boolean;
+  forcePerfectIvs?: boolean;
+  forcedNatureId?: string;
   uid?: string;
 }): PokemonInstance {
   const {
@@ -265,12 +315,20 @@ export function createPokemonInstance(params: {
     caughtBall = 'pokeball',
     rng = Math.random,
     forceShiny,
+    forcePerfectIvs = false,
+    forcedNatureId,
     uid,
   } = params;
 
-  const ivs = rollIvs(rng);
+  const ivs = forcePerfectIvs
+    ? { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }
+    : rollIvs(rng);
   const evs = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
-  const nature = NATURES[Math.floor(rng() * NATURES.length) % NATURES.length];
+  const matchedNature = forcedNatureId
+    ? NATURES.find((n) => n.id === forcedNatureId)
+    : undefined;
+  const nature =
+    matchedNature ?? NATURES[Math.floor(rng() * NATURES.length) % NATURES.length];
   const stats = calculateStats(species.baseStats, ivs, evs, level, nature.id);
   const exp = getExpForLevel(species.growthGroup, level);
   const moves = getLearnedMoves(species, level);
@@ -765,11 +823,16 @@ export function createInitialSaveState(starterSlug: string, rng: RngFn = Math.ra
     pokegold: 40,
     piedadeActive: false,
     piedadeConfig: createDefaultPiedadeConfig(),
+    autoReturnFromCenter: true,
     party: [starter],
     pcBox: [],
     ballConfig: createDefaultBallConfig(),
     seenSpecies: [starterSpecies.slug],
     caughtSpecies: [starterSpecies.slug],
+    speciesDefeatedCounts: {},
+    speciesCaughtCounts: { [starterSpecies.slug]: 1 },
+    claimedQuestIds: [],
+    evolutionsTriggered: 0,
     currentRouteId: DEFAULT_ROUTE_ID,
     lastAdventureRouteId: DEFAULT_ROUTE_ID,
     unlockedRouteIds: [DEFAULT_ROUTE_ID],
@@ -777,14 +840,17 @@ export function createInitialSaveState(starterSlug: string, rng: RngFn = Math.ra
     routeProgress: {},
     defeatedGymIds: [],
     gymClears: {},
+    gymPoints: {},
     gymDynamicTeams: {},
     gymRematchDefeats: {},
     defeatedByType: {},
     trainerPoints: 0,
+    unlockedRegionIds: ['sinnoh'],
     badges: [],
     bagBalls: createDefaultBagBalls(),
     bagItems: createDefaultBagItems(),
     ownedTms: {},
+    unlockedShopTms: [...DEFAULT_SHOP_TMS],
     evolutionStones: createEmptyEvolutionStones(),
     abilityItems: createDefaultAbilityItems(),
     stats: {
@@ -891,29 +957,123 @@ export function loadSaveState(): PersistentSaveState | null {
         ? { ...parsed.abilityItems }
         : createDefaultAbilityItems();
 
+    const defeatedGymIds = Array.isArray(parsed.defeatedGymIds) ? parsed.defeatedGymIds : [];
+    const ownedTms = parsed.ownedTms ?? {};
+
+    // Backward compatibility: if player already defeated a Gym (e.g. Gardenia before expansion), auto-unlock its next route!
+    for (const gym of SINNOH_GYMS) {
+      if (
+        defeatedGymIds.includes(gym.id) &&
+        gym.unlocksRouteId &&
+        !unlockedRouteIds.includes(gym.unlocksRouteId)
+      ) {
+        unlockedRouteIds.push(gym.unlocksRouteId);
+      }
+    }
+
+    // Hydrate per-badge gym points (migrating legacy trainerPoints seamlessly)
+    const gymPoints: Record<string, number> = {};
+    if (parsed.gymPoints && typeof parsed.gymPoints === 'object') {
+      for (const [gId, val] of Object.entries(parsed.gymPoints)) {
+        if (typeof val === 'number' && Number.isFinite(val)) {
+          gymPoints[gId] = Math.max(0, Math.floor(val));
+        }
+      }
+    } else if (typeof parsed.trainerPoints === 'number' && parsed.trainerPoints > 0 && defeatedGymIds.length > 0) {
+      gymPoints[defeatedGymIds[0]] = Math.floor(parsed.trainerPoints);
+    }
+
+    const totalPoints =
+      Object.keys(gymPoints).length > 0
+        ? getTotalGymPoints(gymPoints)
+        : typeof parsed.trainerPoints === 'number'
+          ? Math.max(0, Math.floor(parsed.trainerPoints))
+          : 0;
+
+    // Default shop TMs (e.g. TM54 False Swipe) + any TM ever owned or unlocked stay permanently available in Poké Mart
+    const unlockedShopTms = Array.from(
+      new Set<string>([
+        ...DEFAULT_SHOP_TMS,
+        ...(Array.isArray(parsed.unlockedShopTms) ? parsed.unlockedShopTms : []),
+        ...Object.keys(ownedTms),
+      ])
+    );
+
+    const unlockedRegionIds =
+      Array.isArray(parsed.unlockedRegionIds) && parsed.unlockedRegionIds.length > 0
+        ? Array.from(new Set(['sinnoh', ...parsed.unlockedRegionIds]))
+        : ['sinnoh'];
+
+    const autoReturnFromCenter =
+      typeof parsed.autoReturnFromCenter === 'boolean' ? parsed.autoReturnFromCenter : true;
+
+    const piedadeActive =
+      Boolean(parsed.piedadeActive) && partyHasFalseSwipe(hydratedParty);
+
+    // Backfill per-species caught/defeated counts & clean legacy ball rules
+    const speciesDefeatedCounts: Record<string, number> = {
+      ...(parsed.speciesDefeatedCounts ?? {}),
+    };
+    const speciesCaughtCounts: Record<string, number> = {
+      ...(parsed.speciesCaughtCounts ?? {}),
+    };
+    if (Object.keys(speciesCaughtCounts).length === 0) {
+      for (const pk of [...hydratedParty, ...hydratedPc]) {
+        speciesCaughtCounts[pk.speciesSlug] = (speciesCaughtCounts[pk.speciesSlug] ?? 0) + 1;
+      }
+      for (const slug of caughtSpecies) {
+        if (!speciesCaughtCounts[slug]) speciesCaughtCounts[slug] = 1;
+      }
+    }
+
+    const cleanedRules: BallConfig['rules'] = {};
+    for (const [slug, r] of Object.entries(parsed.ballConfig?.rules ?? {})) {
+      cleanedRules[slug] = {
+        ball: r.ball,
+        autoCatch: Boolean(r.autoCatch),
+        allowedStars: Array.isArray(r.allowedStars) ? r.allowedStars : undefined,
+        alwaysCatchShiny: Boolean(r.alwaysCatchShiny),
+        onlyShiny: Boolean(r.onlyShiny),
+      };
+    }
+
     return {
       ...(parsed as PersistentSaveState),
-      version: 5,
+      version: 7,
       party: hydratedParty,
       pcBox: hydratedPc,
+      ballConfig: {
+        fallbackBall: parsed.ballConfig?.fallbackBall ?? 'pokeball',
+        rules: cleanedRules,
+      },
+      piedadeActive,
       piedadeConfig,
+      autoReturnFromCenter,
       seenSpecies,
       caughtSpecies,
+      speciesDefeatedCounts,
+      speciesCaughtCounts,
+      claimedQuestIds: Array.isArray(parsed.claimedQuestIds) ? parsed.claimedQuestIds : [],
+      evolutionsTriggered:
+        typeof parsed.evolutionsTriggered === 'number' ? parsed.evolutionsTriggered : 0,
       currentRouteId,
       lastAdventureRouteId,
       unlockedRouteIds,
       visitedRouteIds,
       routeProgress: parsed.routeProgress ?? {},
-      defeatedGymIds: Array.isArray(parsed.defeatedGymIds) ? parsed.defeatedGymIds : [],
+      defeatedGymIds,
       gymClears: parsed.gymClears ?? {},
+      gymPoints,
       gymDynamicTeams: parsed.gymDynamicTeams ?? {},
       gymRematchDefeats: parsed.gymRematchDefeats ?? {},
       defeatedByType: parsed.defeatedByType ?? {},
-      trainerPoints: typeof parsed.trainerPoints === 'number' ? parsed.trainerPoints : 0,
+      trainerPoints: totalPoints,
+      unlockedRegionIds,
       badges: Array.isArray(parsed.badges) ? parsed.badges : [],
       bagBalls,
       bagItems: { ...createDefaultBagItems(), ...(parsed.bagItems ?? {}) },
-      ownedTms: parsed.ownedTms ?? {},
+      ownedTms,
+      unlockedShopTms,
       evolutionStones,
       abilityItems,
       stats: {
@@ -951,3 +1111,36 @@ export function clearSaveState(): void {
     // Ignore
   }
 }
+
+/**
+ * Resolves the adventure route the trainer should return to after visiting or blacking out
+ * to the Pokémon Center during auto-farm.
+ */
+export function resolveAutoReturnRouteId(
+  lastAdventureRouteId: string | undefined,
+  unlockedRouteIds: string[]
+): string {
+  if (
+    lastAdventureRouteId &&
+    lastAdventureRouteId !== POKEMON_CENTER_ROUTE_ID &&
+    unlockedRouteIds.includes(lastAdventureRouteId)
+  ) {
+    return lastAdventureRouteId;
+  }
+  const firstAdventure = unlockedRouteIds.find((id) => id !== POKEMON_CENTER_ROUTE_ID);
+  return firstAdventure ?? DEFAULT_ROUTE_ID;
+}
+
+/**
+ * Determines whether the engine should automatically return the trainer from the
+ * Pokémon Center back to their last adventure route for continuous auto-farming.
+ */
+export function shouldAutoReturnFromPokeCenter(params: {
+  autoBattle: boolean;
+  autoReturnFromCenter?: boolean;
+  currentRouteId: string;
+}): boolean {
+  const autoReturnEnabled = params.autoReturnFromCenter ?? true;
+  return params.autoBattle && autoReturnEnabled && params.currentRouteId === POKEMON_CENTER_ROUTE_ID;
+}
+

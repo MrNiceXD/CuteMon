@@ -30,6 +30,12 @@ export type GrowthGroup =
 
 export type StatusCondition = 'none' | 'paralysis' | 'burn' | 'poison' | 'sleep' | 'freeze';
 
+export type WeatherType = 'none' | 'sun' | 'rain' | 'sandstorm' | 'hail';
+
+export type BattleStageStatKey = 'atk' | 'def' | 'spa' | 'spd' | 'spe';
+
+export type BattleStatStages = Record<BattleStageStatKey, number>;
+
 export type MoveCategory = 'physical' | 'special' | 'status';
 
 export type BallType = 'pokeball' | 'greatball' | 'ultraball';
@@ -62,6 +68,9 @@ export type BiomeType =
   | 'floaroma'
   | 'windworks'
   | 'forest'
+  | 'marsh'
+  | 'snow'
+  | 'coast'
   | 'pokecenter';
 
 export interface StatsBlock {
@@ -86,6 +95,13 @@ export interface AbilityDef {
   description: string;
 }
 
+export interface MoveStatChange {
+  stat: BattleStageStatKey;
+  stages: number;
+  target: 'self' | 'opponent';
+  chance: number; // 0..1
+}
+
 export interface MoveDef {
   id: string;
   name: string;
@@ -96,6 +112,15 @@ export interface MoveDef {
   pp: number;
   priority?: number;
   drainRatio?: number;
+  recoilRatio?: number;
+  flinchChance?: number;
+  highCrit?: boolean;
+  neverMiss?: boolean;
+  isContact?: boolean;
+  isPunch?: boolean;
+  isSound?: boolean;
+  isBullet?: boolean;
+  statChanges?: MoveStatChange[];
   description: string;
   statusEffect?: {
     condition: Exclude<StatusCondition, 'none'>;
@@ -166,7 +191,12 @@ export interface PokemonInstance {
 export interface SpeciesBallRule {
   ball: BallType;
   autoCatch: boolean;
-  maxHpPercent?: number;
+  /** Which IV Star Ranks (0..5) to auto-catch. Empty or omitted = all stars (0..5). */
+  allowedStars?: number[];
+  /** Always auto-catch Shiny specimens of this species even if star rank doesn't match. */
+  alwaysCatchShiny?: boolean;
+  /** Restrict auto-catch strictly to Shiny specimens of this species. */
+  onlyShiny?: boolean;
 }
 
 export interface BallConfig {
@@ -207,6 +237,7 @@ export interface TrainerBattleDef {
   gymType?: PokemonType;
   badgeId?: string;
   badgeName?: string;
+  isChampion?: boolean;
   team: TrainerPokemonSpec[];
 }
 
@@ -224,6 +255,7 @@ export interface RouteDef {
   name: string;
   subtitle: string;
   biome: BiomeType;
+  weather?: WeatherType;
   mapSeed: number;
   minLevel: number;
   maxLevel: number;
@@ -250,6 +282,8 @@ export interface GymDef {
   badgeId: string;
   badgeName: string;
   requiredRouteId: string;
+  requiredGymIds?: string[];
+  isChampion?: boolean;
   unlocksRouteId?: string;
   rematchRequirement: GymRematchRequirement;
   leader: TrainerBattleDef;
@@ -314,11 +348,16 @@ export interface PersistentSaveState {
   pokegold: number;
   piedadeActive: boolean;
   piedadeConfig: PiedadeConfig;
+  autoReturnFromCenter: boolean;
   party: PokemonInstance[];
   pcBox: PokemonInstance[];
   ballConfig: BallConfig;
   seenSpecies: string[];
   caughtSpecies: string[];
+  speciesDefeatedCounts?: Record<string, number>;
+  speciesCaughtCounts?: Record<string, number>;
+  claimedQuestIds?: string[];
+  evolutionsTriggered?: number;
   currentRouteId: string;
   lastAdventureRouteId: string;
   unlockedRouteIds: string[];
@@ -326,14 +365,17 @@ export interface PersistentSaveState {
   routeProgress: Record<string, RouteProgressState>;
   defeatedGymIds: string[];
   gymClears: Record<string, number>;
+  gymPoints: Record<string, number>;
   gymDynamicTeams: Record<string, TrainerPokemonSpec[]>;
   gymRematchDefeats: Record<string, number>;
   defeatedByType: Partial<Record<PokemonType, number>>;
   trainerPoints: number;
+  unlockedRegionIds: string[];
   badges: string[];
   bagBalls: Record<BallType, number>;
   bagItems: Record<BattleItemId, number>;
   ownedTms: Record<string, number>;
+  unlockedShopTms: string[];
   evolutionStones: Record<EvolutionStoneId, number>;
   abilityItems: Record<AbilityItemId, number>;
   stats: GameStats;
@@ -378,11 +420,17 @@ export interface HudSnapshot {
   speedMultiplier: 1 | 2;
   muted: boolean;
   autoBattle: boolean;
+  autoReturnFromCenter: boolean;
   party: PokemonInstance[];
   pcBox: PokemonInstance[];
   ballConfig: BallConfig;
   seenSpecies: string[];
   caughtSpecies: string[];
+  speciesDefeatedCounts: Record<string, number>;
+  speciesCaughtCounts: Record<string, number>;
+  claimedQuestIds: string[];
+  evolutionsTriggered: number;
+  currentWeather: WeatherType;
   currentRouteId: string;
   lastAdventureRouteId: string;
   unlockedRouteIds: string[];
@@ -390,14 +438,17 @@ export interface HudSnapshot {
   routeProgress: Record<string, RouteProgressState>;
   defeatedGymIds: string[];
   gymClears: Record<string, number>;
+  gymPoints: Record<string, number>;
   gymDynamicTeams: Record<string, TrainerPokemonSpec[]>;
   gymRematchDefeats: Record<string, number>;
   defeatedByType: Partial<Record<PokemonType, number>>;
   trainerPoints: number;
+  unlockedRegionIds: string[];
   badges: string[];
   bagBalls: Record<BallType, number>;
   bagItems: Record<BattleItemId, number>;
   ownedTms: Record<string, number>;
+  unlockedShopTms: string[];
   evolutionStones: Record<EvolutionStoneId, number>;
   abilityItems: Record<AbilityItemId, number>;
   stats: GameStats;
@@ -427,7 +478,17 @@ export const BALL_LABELS: Record<BallType, string> = {
   ultraball: 'Ultra Ball',
 };
 
-export const PIEDADE_COST = 50;
+export interface EvolutionEvent {
+  oldSlug: string;
+  oldName: string;
+  newSlug: string;
+  newName: string;
+  isShiny: boolean;
+  level: number;
+}
+
+export const PIEDADE_COST = 0;
+export const TM_SHOP_PRICE = 1000;
 export const WILD_TARGET_COUNT = 18;
 export const MAP_SIZE = 50;
 export const MAX_PARTY_SIZE = 6;

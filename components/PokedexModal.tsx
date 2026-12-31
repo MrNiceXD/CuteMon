@@ -28,12 +28,24 @@ import { PokemonSprite } from './SpriteIcon';
 interface PokedexModalProps {
   seenSpecies: string[];
   caughtSpecies: string[];
+  totalDefeated?: number;
+  totalCaught?: number;
+  speciesDefeatedCounts?: Record<string, number>;
+  speciesCaughtCounts?: Record<string, number>;
   onClose: () => void;
 }
 
 const STAT_KEYS: StatKey[] = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 
-export function PokedexModal({ seenSpecies, caughtSpecies, onClose }: PokedexModalProps) {
+export function PokedexModal({
+  seenSpecies,
+  caughtSpecies,
+  totalDefeated = 0,
+  totalCaught = 0,
+  speciesDefeatedCounts = {},
+  speciesCaughtCounts = {},
+  onClose,
+}: PokedexModalProps) {
   const [search, setSearch] = useState('');
   const [genFilter, setGenFilter] = useState<number>(0);
   const [typeFilter, setTypeFilter] = useState<PokemonType | 'all'>('all');
@@ -118,14 +130,31 @@ export function PokedexModal({ seenSpecies, caughtSpecies, onClose }: PokedexMod
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar Pokédex"
-            className="w-9 h-9 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-[#cfd6c9] transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2.5">
+            <div
+              data-testid="pokedex-global-counts"
+              className="flex items-center gap-3 rounded-lg border border-[#dbc695]/20 bg-black/30 px-3 py-1.5 text-xs tabular-nums"
+            >
+              <span className="text-[#c8d1c2]">
+                Derrotados:{' '}
+                <strong className="font-mono text-[#f6f1e3]">{totalDefeated}</strong>
+              </span>
+              <span className="text-[#dbc695]/25">|</span>
+              <span className="text-[#c8d1c2]">
+                Capturados:{' '}
+                <strong className="font-mono text-[#4ade80]">{totalCaught}</strong>
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar Pokédex"
+              className="w-9 h-9 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-[#cfd6c9] transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Main Split */}
@@ -339,6 +368,25 @@ export function PokedexModal({ seenSpecies, caughtSpecies, onClose }: PokedexMod
                   {showShiny ? 'Shiny Ativo' : 'Ver Shiny'}
                 </button>
               )}
+            </div>
+
+            {/* Per-Species Exclusive Defeated & Caught Counters */}
+            <div
+              data-testid="pokedex-species-counts"
+              className="grid grid-cols-2 gap-2.5 text-xs tabular-nums"
+            >
+              <div className="px-3.5 py-2.5 rounded-xl bg-black/30 border border-white/10 flex items-center justify-between">
+                <span className="text-[#aebda8]">Derrotados ({isSelectedSeen ? selected.name : '???'})</span>
+                <span className="font-mono text-sm font-bold text-[#f6f1e3]">
+                  {speciesDefeatedCounts[selected.slug] ?? 0}
+                </span>
+              </div>
+              <div className="px-3.5 py-2.5 rounded-xl bg-black/30 border border-white/10 flex items-center justify-between">
+                <span className="text-[#aebda8]">Capturados ({isSelectedSeen ? selected.name : '???'})</span>
+                <span className="font-mono text-sm font-bold text-[#4ade80]">
+                  {speciesCaughtCounts[selected.slug] ?? 0}
+                </span>
+              </div>
             </div>
 
             {!isSelectedCaught ? (

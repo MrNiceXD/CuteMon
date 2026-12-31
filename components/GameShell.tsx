@@ -1,15 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Play, RotateCcw } from 'lucide-react';
 import { PokeRealmEngine } from '@/lib/game/engine';
+import { getClaimableQuestCount, QuestProgressContext } from '@/lib/game/quests';
 import { getRouteById } from '@/lib/game/routes';
-import { clearSaveState, loadSaveState } from '@/lib/game/simulation';
+import { clearSaveState, loadSaveState, partyHasFalseSwipe } from '@/lib/game/simulation';
 import {
   AbilityItemId,
   BallConfig,
   BallType,
   BattleItemId,
+  EvolutionEvent,
   EvolutionStoneId,
   HudSnapshot,
   PersistentSaveState,
@@ -19,10 +21,12 @@ import {
 } from '@/lib/game/types';
 import { BagAndTmModal } from './BagAndTmModal';
 import { BallConfigModal } from './BallConfigModal';
+import { EvolutionModal } from './EvolutionModal';
 import { HudOverlay } from './HudOverlay';
 import { PiedadeConfigModal } from './PiedadeConfigModal';
 import { PokedexModal } from './PokedexModal';
 import { PokeMartModal } from './PokeMartModal';
+import { QuestsModal } from './QuestsModal';
 import { RoutesModal } from './RoutesModal';
 import { StarterSelect } from './StarterSelect';
 import { TeamAndPcModal } from './TeamAndPcModal';
@@ -40,6 +44,8 @@ export function GameShell() {
   const [showRoutes, setShowRoutes] = useState(false);
   const [showBag, setShowBag] = useState(false);
   const [showPokeMart, setShowPokeMart] = useState(false);
+  const [showQuestsModal, setShowQuestsModal] = useState(false);
+  const [evolutionQueue, setEvolutionQueue] = useState<EvolutionEvent[]>([]);
   const [activeBattleDef, setActiveBattleDef] = useState<TrainerBattleDef | null>(null);
   const [teamModalState, setTeamModalState] = useState<{
     open: boolean;
@@ -66,7 +72,12 @@ export function GameShell() {
           setShowPokeMart(true);
         } else if (kind === 'pc') {
           setTeamModalState({ open: true, tab: 'pc' });
+        } else if (kind === 'quests') {
+          setShowQuestsModal(true);
         }
+      },
+      (evoEvt) => {
+        setEvolutionQueue((prev) => [...prev, evoEvt]);
       }
     );
     engineRef.current = engine;
@@ -99,10 +110,12 @@ export function GameShell() {
 
       const k = e.key.toLowerCase();
 
-      if (activeBattleDef) return;
+      if (activeBattleDef || evolutionQueue.length > 0) return;
 
       if (k === 'escape') {
-        if (showPokeMart) {
+        if (showQuestsModal) {
+          setShowQuestsModal(false);
+        } else if (showPokeMart) {
           setShowPokeMart(false);
         } else if (showPiedadeConfig) {
           setShowPiedadeConfig(false);
@@ -152,7 +165,17 @@ export function GameShell() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hud, showBallConfig, showPiedadeConfig, showPokedex, showRoutes, showBag, showPokeMart, activeBattleDef, teamModalState.open]);
+  }, [hud, showBallConfig, showPiedadeConfig, showPokedex, showRoutes, showBag, showPokeMart, showQuestsModal, activeBattleDef, evolutionQueue.length, teamModalState.open]);
+
+  // Pause overworld simulation cleanly while Evolution animation plays
+  const isEvolutionOpen = evolutionQueue.length > 0;
+  useEffect(() => {
+    if (isEvolutionOpen) {
+      engineRef.current?.pauseForBattle(true);
+    } else if (!activeBattleDef) {
+      engineRef.current?.pauseForBattle(false);
+    }
+  }, [isEvolutionOpen, activeBattleDef]);
 
   const handleStartNew = useCallback((starterSlug: string) => {
     engineRef.current?.startNewJourney(starterSlug);
@@ -247,11 +270,16 @@ export function GameShell() {
       updatedParty: PokemonInstance[];
       updatedBagItems: Record<BattleItemId, number>;
       seenEnemySlugs: string[];
+      defeatedEnemySlugs: string[];
       evolvedSlugs: string[];
+      evolutionEvents: EvolutionEvent[];
       rewardTmId?: string;
     }) => {
       engineRef.current?.applyBattleResult(payload);
       setActiveBattleDef(null);
+      if (payload.evolutionEvents && payload.evolutionEvents.length > 0) {
+        setEvolutionQueue((prev) => [...prev, ...payload.evolutionEvents]);
+      }
     },
     []
   );
@@ -262,6 +290,10 @@ export function GameShell() {
 
   const handleBuyItem = useCallback((itemId: BattleItemId, qty = 1) => {
     return engineRef.current?.buyBattleItem(itemId, qty) ?? false;
+  }, []);
+
+  const handleBuyTm = useCallback((tmId: string, qty = 1) => {
+    return engineRef.current?.buyTm(tmId, qty) ?? false;
   }, []);
 
   const handleUseBagItem = useCallback((itemId: BattleItemId, uid: string) => {
@@ -321,6 +353,35 @@ export function GameShell() {
     []
   );
 
+  const handleClaimQuest = useCallback((questId: string) => {
+    return (
+      engineRef.current?.claimQuestReward(questId) ?? {
+        ok: false,
+        message: 'Motor não inicializado.',
+      }
+    );
+  }, []);
+
+  const questContext: QuestProgressContext | null = useMemo(() => {
+    if (!hud) return null;
+    return {
+      totalDefeated: hud.stats.defeated,
+      totalCaught: hud.stats.caught,
+      caughtSpeciesCount: hud.caughtSpecies.length,
+      seenSpeciesCount: hud.seenSpecies.length,
+      defeatedGymIds: hud.defeatedGymIds,
+      evolutionsTriggered: hud.evolutionsTriggered,
+      party: hud.party,
+      pcBox: hud.pcBox,
+      claimedQuestIds: hud.claimedQuestIds,
+    };
+  }, [hud]);
+
+  const claimableQuestsCount = useMemo(
+    () => (questContext ? getClaimableQuestCount(questContext) : 0),
+    [questContext]
+  );
+
   const activeRoute = hud ? getRouteById(hud.currentRouteId) : null;
   const configRoute =
     hud && activeRoute
@@ -351,6 +412,7 @@ export function GameShell() {
       {hud && hud.phase !== 'title' && (
         <HudOverlay
           hud={hud}
+          claimableQuestsCount={claimableQuestsCount}
           onAttachMinimap={handleAttachMinimap}
           onTogglePiedade={handleTogglePiedade}
           onOpenPiedadeConfig={() => setShowPiedadeConfig(true)}
@@ -368,6 +430,8 @@ export function GameShell() {
           onToggleSpeed={() => engineRef.current?.toggleSpeed()}
           onToggleMute={() => engineRef.current?.toggleMute()}
           onToggleAutoBattle={() => engineRef.current?.toggleAutoBattle()}
+          onToggleAutoReturn={() => engineRef.current?.toggleAutoReturnFromCenter()}
+          onOpenQuests={() => setShowQuestsModal(true)}
           onOpenMenu={() => {
             setShowPauseModal(true);
             engineRef.current?.setPhase('paused');
@@ -387,6 +451,7 @@ export function GameShell() {
           bagBalls={hud.bagBalls}
           pokegold={hud.pokegold}
           piedadeActive={hud.piedadeActive}
+          hasFalseSwipeInParty={partyHasFalseSwipe(hud.party)}
           onSave={handleSaveBallConfig}
           onTogglePiedade={handleTogglePiedade}
           onOpenPokeMart={() => setShowPokeMart(true)}
@@ -394,7 +459,7 @@ export function GameShell() {
         />
       )}
 
-      {/* Piedade (False Swipe) Config Modal */}
+      {/* False Swipe Config Modal */}
       {hud && configRoute && showPiedadeConfig && (
         <PiedadeConfigModal
           config={hud.piedadeConfig}
@@ -404,8 +469,8 @@ export function GameShell() {
           seenSpecies={hud.seenSpecies}
           caughtSpecies={hud.caughtSpecies}
           wildBySpecies={hud.wildBySpecies}
-          pokegold={hud.pokegold}
           piedadeActive={hud.piedadeActive}
+          hasFalseSwipeInParty={partyHasFalseSwipe(hud.party)}
           onSave={handleSavePiedadeConfig}
           onTogglePiedade={handleTogglePiedade}
           onClose={() => setShowPiedadeConfig(false)}
@@ -417,6 +482,10 @@ export function GameShell() {
         <PokedexModal
           seenSpecies={hud.seenSpecies}
           caughtSpecies={hud.caughtSpecies}
+          totalDefeated={hud.stats.defeated}
+          totalCaught={hud.stats.caught}
+          speciesDefeatedCounts={hud.speciesDefeatedCounts}
+          speciesCaughtCounts={hud.speciesCaughtCounts}
           onClose={() => setShowPokedex(false)}
         />
       )}
@@ -450,8 +519,10 @@ export function GameShell() {
           pokegold={hud.pokegold}
           badges={hud.badges}
           trainerPoints={hud.trainerPoints}
+          gymPoints={hud.gymPoints}
           gymClears={hud.gymClears}
           gymDynamicTeams={hud.gymDynamicTeams}
+          unlockedRegionIds={hud.unlockedRegionIds}
           bagBalls={hud.bagBalls}
           bagItems={hud.bagItems}
           ownedTms={hud.ownedTms}
@@ -467,14 +538,17 @@ export function GameShell() {
         />
       )}
 
-      {/* Poké Mart Modal (Poké Balls & Potions) */}
+      {/* Poké Mart Modal (Consumíveis, Pokébolas & TMs) */}
       {hud && showPokeMart && (
         <PokeMartModal
           pokegold={hud.pokegold}
           bagBalls={hud.bagBalls}
           bagItems={hud.bagItems}
+          ownedTms={hud.ownedTms}
+          unlockedShopTms={hud.unlockedShopTms}
           onBuyBall={handleBuyBall}
           onBuyItem={handleBuyItem}
+          onBuyTm={handleBuyTm}
           onClose={() => setShowPokeMart(false)}
         />
       )}
@@ -485,6 +559,7 @@ export function GameShell() {
           battleDef={activeBattleDef}
           playerParty={hud.party}
           bagItems={hud.bagItems}
+          initialWeather={activeBattleDef.kind === 'route_trainer' ? hud.currentWeather : 'none'}
           onFinish={handleFinishBattle}
         />
       )}
@@ -501,6 +576,24 @@ export function GameShell() {
           onReleaseFromPc={handleReleaseFromPc}
           onUpdatePokemonMoves={handleUpdatePokemonMoves}
           onClose={() => setTeamModalState((s) => ({ ...s, open: false }))}
+        />
+      )}
+
+      {/* Official-Style Pokémon Evolution Animation Modal */}
+      {evolutionQueue.length > 0 && (
+        <EvolutionModal
+          key={`${evolutionQueue[0].oldSlug}-${evolutionQueue[0].newSlug}-${evolutionQueue.length}`}
+          event={evolutionQueue[0]}
+          onComplete={() => setEvolutionQueue((prev) => prev.slice(1))}
+        />
+      )}
+
+      {/* Prof. Quests Modal */}
+      {hud && questContext && showQuestsModal && (
+        <QuestsModal
+          context={questContext}
+          onClaimQuest={handleClaimQuest}
+          onClose={() => setShowQuestsModal(false)}
         />
       )}
 

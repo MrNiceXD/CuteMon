@@ -5,11 +5,13 @@ import { motion } from 'motion/react';
 import {
   Backpack,
   ChevronRight,
+  CircleDot,
   Disc3,
   Gem,
   HeartPulse,
-  ShoppingBag,
+  Sparkles,
   Store,
+  Swords,
   X,
 } from 'lucide-react';
 import {
@@ -25,10 +27,12 @@ import {
   canPokemonLearnTm,
   EVOLUTION_STONE_ORDER,
   EVOLUTION_STONES,
+  getTmMoveDetails,
   TM_BY_ID,
 } from '@/lib/game/tms';
 import {
   AbilityItemId,
+  BALL_BONUS,
   BALL_LABELS,
   BallType,
   BattleItemId,
@@ -37,14 +41,22 @@ import {
   TrainerPokemonSpec,
 } from '@/lib/game/types';
 import { BadgeCaseModal } from './BadgeCaseModal';
-import { BallSprite, ItemSprite, PokeGoldIcon, PokemonSprite } from './SpriteIcon';
+import {
+  BallSprite,
+  ItemSprite,
+  PokeGoldIcon,
+  PokemonSprite,
+  TmDiscSprite,
+} from './SpriteIcon';
 
 interface BagAndTmModalProps {
   pokegold: number;
   badges: string[];
   trainerPoints: number;
+  gymPoints: Record<string, number>;
   gymClears: Record<string, number>;
   gymDynamicTeams: Record<string, TrainerPokemonSpec[]>;
+  unlockedRegionIds: string[];
   bagBalls: Record<BallType, number>;
   bagItems: Record<BattleItemId, number>;
   ownedTms: Record<string, number>;
@@ -72,6 +84,14 @@ interface BagAndTmModalProps {
   onClose: () => void;
 }
 
+type BagCategory =
+  | 'consumables'
+  | 'tms'
+  | 'balls'
+  | 'battle_items'
+  | 'stones'
+  | 'mega_stones';
+
 const BALL_ORDER: BallType[] = ['pokeball', 'greatball', 'ultraball'];
 const ITEM_ORDER: BattleItemId[] = [
   'potion',
@@ -87,8 +107,10 @@ export function BagAndTmModal({
   pokegold,
   badges,
   trainerPoints,
+  gymPoints,
   gymClears,
   gymDynamicTeams,
+  unlockedRegionIds,
   bagBalls,
   bagItems,
   ownedTms,
@@ -102,7 +124,7 @@ export function BagAndTmModal({
   onTeachTm,
   onClose,
 }: BagAndTmModalProps) {
-  const [tab, setTab] = useState<'items' | 'stones' | 'tms'>('items');
+  const [category, setCategory] = useState<BagCategory>('consumables');
   const [showBadgeCase, setShowBadgeCase] = useState(false);
   const [selectedTmId, setSelectedTmId] = useState<string | null>(null);
   const [selectedPkUid, setSelectedPkUid] = useState<string>(party[0]?.uid ?? '');
@@ -124,12 +146,23 @@ export function BagAndTmModal({
   const activePkCanLearn =
     activeTm && activePkSpecies ? canPokemonLearnTm(activePkSpecies, activeTm) : false;
 
+  const totalConsumables =
+    ITEM_ORDER.reduce((sum, id) => sum + (bagItems[id] ?? 0), 0) +
+    (abilityItems.ability_capsule ?? 0) +
+    (abilityItems.ability_patch ?? 0);
+  const totalBalls = BALL_ORDER.reduce((sum, id) => sum + (bagBalls[id] ?? 0), 0);
   const totalStones = EVOLUTION_STONE_ORDER.reduce(
     (sum, id) => sum + (evolutionStones[id] ?? 0),
     0
   );
-  const totalAbilityItems =
-    (abilityItems.ability_capsule ?? 0) + (abilityItems.ability_patch ?? 0);
+
+  const switchCategory = (next: BagCategory) => {
+    setCategory(next);
+    setPendingUseItem(null);
+    setPendingAbilityItem(null);
+    setPendingStone(null);
+    setFeedback(null);
+  };
 
   const handleTeach = (replaceSlotIndex?: number) => {
     if (!activeTm || !activePk) return;
@@ -137,7 +170,9 @@ export function BagAndTmModal({
     if (res.ok) {
       setFeedback({
         ok: true,
-        text: `${activePk.nickname} aprendeu ${res.moveName ?? activeTm.moveId} (${activeTm.code} consumida)!`,
+        text: activeTm.isHm
+          ? `${activePk.nickname} aprendeu ${res.moveName ?? activeTm.moveId} (${activeTm.code} preservada — uso ilimitado)!`
+          : `${activePk.nickname} aprendeu ${res.moveName ?? activeTm.moveId} (${activeTm.code} consumida)!`,
       });
     } else {
       setFeedback({ ok: false, text: res.reason ?? 'Não foi possível ensinar a TM/HM.' });
@@ -168,13 +203,57 @@ export function BagAndTmModal({
     }
   };
 
+  const CATEGORY_BUTTONS: Array<{
+    id: BagCategory;
+    label: string;
+    count?: number;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: 'consumables',
+      label: 'Consumíveis',
+      count: totalConsumables,
+      icon: <HeartPulse className="w-3.5 h-3.5" />,
+    },
+    {
+      id: 'tms',
+      label: 'TMs',
+      count: ownedTmEntries.length,
+      icon: <Disc3 className="w-3.5 h-3.5" />,
+    },
+    {
+      id: 'balls',
+      label: 'Pokébolas',
+      count: totalBalls,
+      icon: <CircleDot className="w-3.5 h-3.5" />,
+    },
+    {
+      id: 'battle_items',
+      label: 'Itens de Batalha',
+      count: 0,
+      icon: <Swords className="w-3.5 h-3.5" />,
+    },
+    {
+      id: 'stones',
+      label: 'Pedras de Evolução',
+      count: totalStones,
+      icon: <Gem className="w-3.5 h-3.5" />,
+    },
+    {
+      id: 'mega_stones',
+      label: 'Mega Stones',
+      count: 0,
+      icon: <Sparkles className="w-3.5 h-3.5" />,
+    },
+  ];
+
   return (
     <>
       <div
         className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/55"
         role="dialog"
         aria-modal="true"
-        aria-label="Mochila, Pedras, Habilidades e TMs"
+        aria-label="Mochila do Treinador"
         onClick={onClose}
       >
         <motion.div
@@ -182,10 +261,11 @@ export function BagAndTmModal({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-4xl max-h-[86vh] game-panel rounded-xl overflow-hidden flex flex-col"
+          data-testid="bag-modal-panel"
+          className="w-full max-w-5xl h-[min(660px,88vh)] game-panel rounded-2xl overflow-hidden flex flex-col"
         >
           {/* Header */}
-          <div className="px-5 py-3.5 border-b border-[#dbc695]/20 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-5 py-3.5 border-b border-[#dbc695]/20 flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-3">
               <Backpack className="w-5 h-5 text-[#facc15]" />
               <div>
@@ -194,7 +274,7 @@ export function BagAndTmModal({
                 </h2>
                 <div className="text-[11px] text-[#aebda8] flex items-center gap-2">
                   <span className="flex items-center gap-1 font-mono font-bold text-[#facc15] tabular-nums">
-                    <PokeGoldIcon size={14} /> {pokegold}₽
+                    <PokeGoldIcon size={14} /> p$ {pokegold}
                   </span>
                   <span>·</span>
                   <span>{badges.length} insígnia(s)</span>
@@ -207,6 +287,20 @@ export function BagAndTmModal({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                data-testid="open-badge-case-btn"
+                onClick={() => setShowBadgeCase(true)}
+                className="px-3 py-1.5 rounded-lg bg-[#eab308]/15 hover:bg-[#eab308]/25 border border-[#eab308]/50 text-[#fef3c7] text-xs font-bold flex items-center gap-2 transition-colors"
+              >
+                <ItemSprite item="badge_case" alt="Estojo de Insígnias" size={20} />
+                <span>Estojo de Insígnias</span>
+                <span className="font-mono text-[11px] text-[#fde047] tabular-nums">
+                  ({badges.length})
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-[#fde047]" />
+              </button>
+
+              <button
+                type="button"
                 onClick={() => {
                   onClose();
                   onOpenPokeMart();
@@ -216,55 +310,7 @@ export function BagAndTmModal({
                 <Store className="w-3.5 h-3.5" />
                 Poké Mart
               </button>
-              <div className="flex items-center bg-black/35 rounded-lg p-0.5 border border-white/10">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTab('items');
-                    setFeedback(null);
-                  }}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-                    tab === 'items'
-                      ? 'bg-[#eab308] text-[#17201a]'
-                      : 'text-[#cfd6c9] hover:text-[#f6f1e3]'
-                  }`}
-                >
-                  <ShoppingBag className="w-3.5 h-3.5" />
-                  Itens
-                </button>
-                <button
-                  type="button"
-                  data-testid="bag-tab-stones"
-                  onClick={() => {
-                    setTab('stones');
-                    setFeedback(null);
-                  }}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-                    tab === 'stones'
-                      ? 'bg-[#eab308] text-[#17201a]'
-                      : 'text-[#cfd6c9] hover:text-[#f6f1e3]'
-                  }`}
-                >
-                  <Gem className="w-3.5 h-3.5" />
-                  Pedras &amp; Hab. ({totalStones + totalAbilityItems})
-                </button>
-                <button
-                  type="button"
-                  data-testid="bag-tab-tms"
-                  onClick={() => {
-                    setTab('tms');
-                    setFeedback(null);
-                  }}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-                    tab === 'tms'
-                      ? 'bg-[#eab308] text-[#17201a]'
-                      : 'text-[#cfd6c9] hover:text-[#f6f1e3]'
-                  }`}
-                >
-                  <Disc3 className="w-3.5 h-3.5" />
-                  TMs &amp; HMs ({ownedTmEntries.length})
-                </button>
-              </div>
+
               <button
                 type="button"
                 onClick={onClose}
@@ -276,40 +322,61 @@ export function BagAndTmModal({
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 space-y-5">
-            {tab === 'items' && (
-              <>
-                {/* Badge Case Button (replaces inline badges grid) */}
+          {/* 6 Category Buttons Bar */}
+          <div className="px-5 py-2.5 border-b border-white/10 bg-[#101c16] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 shrink-0">
+            {CATEGORY_BUTTONS.map((btn) => {
+              const active = category === btn.id;
+              return (
                 <button
+                  key={btn.id}
                   type="button"
-                  data-testid="open-badge-case-btn"
-                  onClick={() => setShowBadgeCase(true)}
-                  className="w-full p-3.5 rounded-xl border border-[#eab308]/45 bg-gradient-to-r from-[#1d3125] via-[#1b2c22] to-[#17241d] hover:border-[#fde047] flex items-center justify-between gap-3 text-left transition shadow"
+                  data-testid={`bag-cat-${btn.id}`}
+                  onClick={() => switchCategory(btn.id)}
+                  className={`px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors border ${
+                    active
+                      ? 'bg-[#eab308] border-[#fef08a] text-[#141e17] shadow'
+                      : 'bg-[#17231c] border-white/10 text-[#cfd6c9] hover:border-[#dbc695]/40 hover:text-[#f6f1e3]'
+                  }`}
                 >
-                  <div className="flex items-center gap-3.5">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#eab308]/40 bg-black/35">
-                      <ItemSprite item="badge_case" alt="Estojo de Insígnias" size={38} />
-                    </div>
-                    <div>
-                      <div className="font-display text-sm font-bold text-[#fef3c7]">
-                        Estojo de Insígnias
-                      </div>
-                      <div className="text-xs text-[#aebda8]">
-                        {badges.length} insígnia(s) conquistada(s) · {trainerPoints} ponto(s) de treinador · Organizadas por região
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#fde047] shrink-0">
-                    <span>Abrir Estojo</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </div>
+                  {btn.icon}
+                  <span className="truncate">{btn.label}</span>
+                  {typeof btn.count === 'number' && btn.count > 0 && (
+                    <span
+                      className={`font-mono text-[10px] tabular-nums ${
+                        active ? 'text-[#141e17]/80' : 'text-[#9fb09a]'
+                      }`}
+                    >
+                      {btn.count}
+                    </span>
+                  )}
                 </button>
+              );
+            })}
+          </div>
 
-                {/* Poké Balls Stock */}
-                <div className="space-y-2.5">
+          {/* Main Category Content */}
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 space-y-5">
+            {feedback && (
+              <div
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold border ${
+                  feedback.ok
+                    ? 'bg-[#1c3326] border-[#4ade80]/40 text-[#86efac]'
+                    : 'bg-[#331c1c] border-[#f87171]/40 text-[#fca5a5]'
+                }`}
+              >
+                {feedback.text}
+              </div>
+            )}
+
+            {/* CATEGORY 1: CONSUMÍVEIS (Poções, Revive + Ability Capsule & Ability Patch) */}
+            {category === 'consumables' && (
+              <div className="space-y-6">
+                {/* Poções & Revive */}
+                <section className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="text-xs font-semibold text-[#f6f1e3]">
-                      Pokébolas na Mochila
+                    <div className="text-xs font-semibold text-[#f6f1e3] flex items-center gap-1.5">
+                      <HeartPulse className="w-4 h-4 text-[#4ade80]" />
+                      Poções, Full Heal &amp; Revive
                     </div>
                     <button
                       type="button"
@@ -319,48 +386,8 @@ export function BagAndTmModal({
                       }}
                       className="text-[11px] text-[#7dd3fc] hover:underline font-semibold"
                     >
-                      Comprar mais no Poké Mart →
+                      Comprar no Poké Mart →
                     </button>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    {BALL_ORDER.map((ball) => (
-                      <div
-                        key={ball}
-                        className="p-3 rounded-xl bg-[#17231c] border border-white/12 flex items-center justify-between gap-2"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <BallSprite ball={ball} size={24} />
-                          <span className="text-xs font-semibold text-[#f6f1e3] truncate">
-                            {BALL_LABELS[ball]}
-                          </span>
-                        </div>
-                        <span className="font-mono text-sm font-bold text-[#facc15] tabular-nums">
-                          ×{bagBalls[ball] ?? 0}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {feedback && (
-                  <div
-                    className={`px-3.5 py-2 rounded-lg text-xs font-semibold border ${
-                      feedback.ok
-                        ? 'bg-[#1c3326] border-[#4ade80]/40 text-[#86efac]'
-                        : 'bg-[#331c1c] border-[#f87171]/40 text-[#fca5a5]'
-                    }`}
-                  >
-                    {feedback.text}
-                  </div>
-                )}
-
-                {/* Usable Potions & Revive with Custom Icons */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-xs font-semibold text-[#f6f1e3] flex items-center gap-1.5">
-                      <HeartPulse className="w-4 h-4 text-[#4ade80]" />
-                      Poções &amp; Revive (clique em Usar para aplicar na equipe)
-                    </div>
                   </div>
 
                   {pendingUseItem ? (
@@ -475,6 +502,7 @@ export function BagAndTmModal({
                               disabled={qty <= 0}
                               onClick={() => {
                                 setPendingUseItem(itemId);
+                                setPendingAbilityItem(null);
                                 setFeedback(null);
                               }}
                               className="px-3.5 py-2 rounded-lg bg-[#243b2c] hover:bg-[#2f4d3a] disabled:opacity-35 border border-[#4ade80]/40 text-[#86efac] font-bold text-xs shrink-0 transition-colors"
@@ -486,32 +514,16 @@ export function BagAndTmModal({
                       })}
                     </div>
                   )}
-                </div>
-              </>
-            )}
+                </section>
 
-            {tab === 'stones' && (
-              <div className="space-y-5">
-                {feedback && (
-                  <div
-                    className={`px-3.5 py-2 rounded-lg text-xs font-semibold border ${
-                      feedback.ok
-                        ? 'bg-[#1c3326] border-[#4ade80]/40 text-[#86efac]'
-                        : 'bg-[#331c1c] border-[#f87171]/40 text-[#fca5a5]'
-                    }`}
-                  >
-                    {feedback.text}
-                  </div>
-                )}
-
-                {/* Ability Capsule & Ability Patch */}
-                <section className="space-y-2.5">
+                {/* Ability Capsule & Ability Patch (inside Consumíveis!) */}
+                <section className="space-y-2.5 pt-2 border-t border-white/10">
                   <div className="text-xs font-semibold text-[#f6f1e3]">
-                    Itens de Habilidade (Ability Capsule &amp; Ability Patch)
+                    Consumíveis de Habilidade (Ability Capsule &amp; Ability Patch)
                   </div>
 
                   {pendingAbilityItem ? (
-                    <div className="p-4 rounded-xl bg-black/30 border border-purple-400/40 space-y-3">
+                    <div className="p-4 rounded-xl bg-black/30 border border-indigo-400/40 space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 text-xs text-[#f6f1e3]">
                           <ItemSprite item={pendingAbilityItem} size={28} />
@@ -543,7 +555,7 @@ export function BagAndTmModal({
                               type="button"
                               disabled={!eligible || (abilityItems[pendingAbilityItem] ?? 0) <= 0}
                               onClick={() => handleUseAbilityItem(pendingAbilityItem, pk.uid)}
-                              className="p-3 rounded-lg bg-[#17231c] hover:border-purple-400 disabled:opacity-45 border border-white/12 flex items-center gap-3 text-left transition-colors"
+                              className="p-3 rounded-lg bg-[#17231c] hover:border-cyan-400 disabled:opacity-45 border border-white/12 flex items-center gap-3 text-left transition-colors"
                             >
                               <PokemonSprite
                                 slug={pk.speciesSlug}
@@ -559,7 +571,7 @@ export function BagAndTmModal({
                                   Atual: {ab.name}
                                   {resolved.isHiddenAbility ? ' (Hidden)' : ''}
                                 </div>
-                                <div className="text-[10px] text-purple-300 mt-0.5">
+                                <div className="text-[10px] text-cyan-300 mt-0.5">
                                   {eligible
                                     ? pendingAbilityItem === 'ability_patch'
                                       ? resolved.isHiddenAbility
@@ -582,18 +594,19 @@ export function BagAndTmModal({
                         return (
                           <div
                             key={itemId}
-                            className="p-3.5 rounded-xl bg-[#17231c] border border-purple-400/25 flex items-center justify-between gap-3"
+                            data-bag-item={itemId}
+                            className="p-3.5 rounded-xl bg-[#17231c] border border-indigo-400/30 flex items-center justify-between gap-3"
                           >
                             <div className="flex items-center gap-3 min-w-0">
-                              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-black/30">
-                                <ItemSprite item={itemId} alt={item.name} size={34} />
+                              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-black/35">
+                                <ItemSprite item={itemId} alt={item.name} size={36} />
                               </div>
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2">
                                   <span className="font-display font-bold text-sm text-[#f6f1e3]">
                                     {item.name}
                                   </span>
-                                  <span className="font-mono text-xs text-purple-300 tabular-nums">
+                                  <span className="font-mono text-xs text-cyan-300 tabular-nums">
                                     ×{qty}
                                   </span>
                                 </div>
@@ -607,133 +620,10 @@ export function BagAndTmModal({
                               disabled={qty <= 0}
                               onClick={() => {
                                 setPendingAbilityItem(itemId);
-                                setPendingStone(null);
+                                setPendingUseItem(null);
                                 setFeedback(null);
                               }}
-                              className="px-3.5 py-2 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 disabled:opacity-35 border border-purple-400/40 text-purple-100 font-bold text-xs shrink-0 transition-colors"
-                            >
-                              Usar
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </section>
-
-                {/* Evolution Stones & Link Stone */}
-                <section className="space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-xs font-semibold text-[#f6f1e3]">
-                      Pedras de Evolução &amp; Pedra de Conexão
-                    </div>
-                    <span className="text-[11px] text-[#9fb09a]">
-                      Drop raro de 0,01% ao derrotar Pokémon selvagens do tipo correspondente
-                    </span>
-                  </div>
-
-                  {pendingStone ? (
-                    <div className="p-4 rounded-xl bg-black/30 border border-[#eab308]/40 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 text-xs text-[#f6f1e3]">
-                          <ItemSprite item={pendingStone} size={28} />
-                          <span>
-                            Usar <strong>{EVOLUTION_STONES[pendingStone].name}</strong> (×
-                            {evolutionStones[pendingStone] ?? 0}) em qual Pokémon?
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setPendingStone(null)}
-                          className="text-xs text-[#7dd3fc] hover:underline font-semibold"
-                        >
-                          Voltar
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {party.map((pk) => {
-                          const sp = SPECIES_BY_SLUG[pk.speciesSlug];
-                          const canEvolve = sp?.evolution?.stone === pendingStone;
-                          const targetSp = canEvolve
-                            ? SPECIES_BY_SLUG[sp.evolution!.toSlug]
-                            : null;
-                          return (
-                            <button
-                              key={pk.uid}
-                              type="button"
-                              disabled={!canEvolve || (evolutionStones[pendingStone] ?? 0) <= 0}
-                              onClick={() => handleUseStone(pendingStone, pk.uid)}
-                              className="p-3 rounded-lg bg-[#17231c] hover:border-[#eab308] disabled:opacity-45 border border-white/12 flex items-center gap-3 text-left transition-colors"
-                            >
-                              <PokemonSprite
-                                slug={pk.speciesSlug}
-                                isShiny={pk.isShiny}
-                                alt={pk.nickname}
-                                size={36}
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="text-xs font-bold text-[#f6f1e3] truncate">
-                                  {pk.nickname} (Nv.{pk.level})
-                                </div>
-                                <div
-                                  className={`text-[11px] font-semibold ${
-                                    canEvolve ? 'text-[#facc15]' : 'text-[#8c9d87]'
-                                  }`}
-                                >
-                                  {canEvolve && targetSp
-                                    ? `Compatível! Evolui para ${targetSp.name}`
-                                    : 'Incompatível'}
-                                </div>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {EVOLUTION_STONE_ORDER.map((stoneId) => {
-                        const stone = EVOLUTION_STONES[stoneId];
-                        const qty = evolutionStones[stoneId] ?? 0;
-                        return (
-                          <div
-                            key={stoneId}
-                            className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
-                              qty > 0
-                                ? 'bg-[#17231c] border-[#eab308]/35'
-                                : 'bg-[#141d17] border-white/10 opacity-75'
-                            }`}
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-black/30">
-                                <ItemSprite item={stoneId} alt={stone.name} size={34} />
-                              </div>
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-display font-bold text-sm text-[#f6f1e3] truncate">
-                                    {stone.name}
-                                  </span>
-                                  <span className="font-mono text-xs text-[#facc15] tabular-nums">
-                                    ×{qty}
-                                  </span>
-                                </div>
-                                <div className="text-[10px] text-[#aebda8] mt-0.5 leading-snug">
-                                  {stone.description}
-                                </div>
-                                <div className="text-[10px] text-emerald-300/80 mt-0.5">
-                                  Drop 0,01%: {stone.dropTypes.map((t) => TYPE_LABELS_PT[t]).join(', ')}
-                                </div>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={qty <= 0}
-                              onClick={() => {
-                                setPendingStone(stoneId);
-                                setPendingAbilityItem(null);
-                                setFeedback(null);
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-[#eab308]/20 hover:bg-[#eab308]/35 disabled:opacity-35 border border-[#eab308]/45 text-[#fde047] font-bold text-xs shrink-0 transition-colors"
+                              className="px-3.5 py-2 rounded-lg bg-indigo-500/25 hover:bg-indigo-500/40 disabled:opacity-35 border border-indigo-400/45 text-indigo-100 font-bold text-xs shrink-0 transition-colors"
                             >
                               Usar
                             </button>
@@ -746,22 +636,20 @@ export function BagAndTmModal({
               </div>
             )}
 
-            {tab === 'tms' && (
+            {/* CATEGORY 2: TMs & HMs */}
+            {category === 'tms' && (
               ownedTmEntries.length === 0 ? (
-                <div className="p-8 rounded-xl bg-black/25 border border-white/10 text-center space-y-2">
-                  <Disc3 className="w-8 h-8 text-[#7f907a] mx-auto" />
+                <div
+                  data-testid="bag-tms-empty"
+                  className="h-full min-h-[380px] p-8 rounded-xl bg-black/25 border border-white/10 flex flex-col items-center justify-center text-center gap-2.5"
+                >
+                  <Disc3 className="w-9 h-9 text-[#7f907a]" />
                   <div className="text-sm font-semibold text-[#f6f1e3]">
-                    Nenhuma TM ou HM conquistada ainda
+                    Nenhuma TM ou HM na mochila
                   </div>
-                  <p className="text-xs text-[#aebda8] max-w-md mx-auto">
-                    Derrote os Líderes de Ginásio de Sinnoh (Roark em Oreburgh e Gardenia em Eterna)
-                    para receber TMs ou HMs aleatórias da tipagem do ginásio! Cada disco é consumido
-                    ao ser utilizado e respeita a compatibilidade oficial de cada espécie.
-                  </p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                  {/* TM/HM List */}
                   <div className="lg:col-span-5 space-y-2">
                     {ownedTmEntries.map(({ tm, qty }) => {
                       if (!tm) return null;
@@ -775,51 +663,122 @@ export function BagAndTmModal({
                             setSelectedTmId(tm.id);
                             setFeedback(null);
                           }}
-                          className={`w-full p-3 rounded-xl border text-left transition-colors ${
+                          className={`w-full p-3 rounded-xl border text-left transition-colors flex items-center gap-3 ${
                             selected
                               ? 'bg-[#2a3f30] border-[#eab308]'
                               : 'bg-[#17231c] border-white/12 hover:border-[#dbc695]/40'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-display font-bold text-sm text-[#f6f1e3]">
-                              {tm.code} · {move?.name ?? tm.moveId}
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-mono text-xs font-bold text-[#facc15] tabular-nums">
-                                ×{qty}
+                          <TmDiscSprite type={tm.type} isHm={tm.isHm} size={34} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-display font-bold text-sm text-[#f6f1e3] truncate">
+                                {tm.code} · {move?.name ?? tm.moveId}
                               </span>
-                              <span
-                                className="px-2 py-0.5 rounded text-[10px] font-bold text-[#0e1511]"
-                                style={{ backgroundColor: TYPE_COLORS[tm.type] }}
-                              >
-                                {TYPE_LABELS_PT[tm.type]}
-                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="font-mono text-xs font-bold text-[#facc15] tabular-nums">
+                                  {tm.isHm ? '∞' : `×${qty}`}
+                                </span>
+                                <span
+                                  className="px-2 py-0.5 rounded text-[10px] font-bold text-[#0e1511]"
+                                  style={{ backgroundColor: TYPE_COLORS[tm.type] }}
+                                >
+                                  {TYPE_LABELS_PT[tm.type]}
+                                </span>
+                              </div>
                             </div>
-                          </div>
-                          <div className="text-[11px] text-[#aebda8] mt-1 tabular-nums">
-                            {tm.isHm ? 'HM · ' : ''}
-                            {tm.genLabel} · Power {move?.power ?? 0} · Acc {move?.accuracy ?? 100}% ·
-                            Consumida ao usar
+                            <div className="text-[11px] text-[#aebda8] mt-0.5 tabular-nums">
+                              {tm.isHm ? 'HM · ' : ''}
+                              {tm.genLabel}
+                            </div>
                           </div>
                         </button>
                       );
                     })}
                   </div>
 
-                  {/* Teach to Party (with Official Compatibility Check!) */}
                   <div className="lg:col-span-7 p-4 rounded-xl bg-black/25 border border-white/10 space-y-4">
-                    {activeTm && activePk && (
+                    {activeTm && activePk && (() => {
+                      const tmDetails = getTmMoveDetails(activeTm.id);
+                      return (
                       <>
-                        <div>
-                          <div className="text-xs font-semibold text-[#f6f1e3]">
-                            Ensinar {activeTm.code} ({MOVES[activeTm.moveId]?.name}) · Estoque ×
-                            {activeTmEntry?.qty ?? 0}
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-12 h-12 rounded-xl bg-black/40 border border-[#eab308]/35 flex items-center justify-center shrink-0">
+                              <TmDiscSprite type={activeTm.type} isHm={activeTm.isHm} size={38} />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-display text-sm font-extrabold text-[#fef3c7] truncate">
+                                {activeTm.code} · {tmDetails?.moveName ?? MOVES[activeTm.moveId]?.name}
+                              </div>
+                              <div className="text-[11px] text-[#9fb09a] font-mono tabular-nums">
+                                {activeTm.isHm
+                                  ? 'HM · Uso ilimitado (não é consumida ao ensinar)'
+                                  : `Estoque: ×${activeTmEntry?.qty ?? 0} · Consumida ao ensinar`}
+                              </div>
+                            </div>
                           </div>
-                          <div className="text-[11px] text-[#aebda8] mt-0.5">
-                            {MOVES[activeTm.moveId]?.description} — Consumida ao ensinar.
-                          </div>
+                          {tmDetails && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span
+                                style={{ backgroundColor: tmDetails.typeColor }}
+                                className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase text-[#0f1712]"
+                              >
+                                {tmDetails.typeLabel}
+                              </span>
+                              <span className="px-2 py-0.5 rounded bg-white/10 text-[10px] font-semibold text-[#e2e8f0]">
+                                {tmDetails.categoryLabel}
+                              </span>
+                            </div>
+                          )}
                         </div>
+
+                        {tmDetails && (
+                          <div
+                            data-testid="bag-tm-details"
+                            className="rounded-xl border border-white/10 bg-[#121e17] p-3 space-y-2.5"
+                          >
+                            <div className="grid grid-cols-3 gap-2">
+                              <div className="rounded-lg bg-black/30 border border-white/8 px-2.5 py-1.5">
+                                <div className="text-[10px] uppercase tracking-wider text-[#9fb09a]">
+                                  Dano (Poder)
+                                </div>
+                                <div className="font-mono text-sm font-extrabold text-[#fef3c7] tabular-nums">
+                                  {tmDetails.powerLabel}
+                                </div>
+                              </div>
+                              <div className="rounded-lg bg-black/30 border border-white/8 px-2.5 py-1.5">
+                                <div className="text-[10px] uppercase tracking-wider text-[#9fb09a]">
+                                  Precisão
+                                </div>
+                                <div className="font-mono text-sm font-extrabold text-[#7dd3fc] tabular-nums">
+                                  {tmDetails.accuracyLabel}
+                                </div>
+                              </div>
+                              <div className="rounded-lg bg-black/30 border border-white/8 px-2.5 py-1.5">
+                                <div className="text-[10px] uppercase tracking-wider text-[#9fb09a]">
+                                  Tipo / PP
+                                </div>
+                                <div className="text-xs font-bold text-[#f6f1e3] tabular-nums mt-0.5">
+                                  {tmDetails.typeLabel} · {tmDetails.pp} PP
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="rounded-lg bg-black/30 border border-white/8 px-2.5 py-1.5">
+                              <div className="text-[10px] uppercase tracking-wider text-[#9fb09a]">
+                                Efeitos causados
+                              </div>
+                              <div className="text-[11px] font-semibold text-emerald-300 leading-snug mt-0.5">
+                                {tmDetails.effectsSummary}
+                              </div>
+                            </div>
+
+                            <p className="text-xs text-[#cbd5ce] leading-relaxed">
+                              {tmDetails.description}
+                            </p>
+                          </div>
+                        )}
 
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                           {party.map((pk) => {
@@ -843,7 +802,12 @@ export function BagAndTmModal({
                                       : 'bg-[#141a16] border-white/5 opacity-55'
                                 }`}
                               >
-                                <PokemonSprite slug={pk.speciesSlug} alt={pk.nickname} size={32} />
+                                <PokemonSprite
+                                  slug={pk.speciesSlug}
+                                  isShiny={pk.isShiny}
+                                  alt={pk.nickname}
+                                  size={32}
+                                />
                                 <div className="min-w-0 text-[11px]">
                                   <div className="font-semibold text-[#f6f1e3] truncate">
                                     {pk.nickname}
@@ -884,14 +848,19 @@ export function BagAndTmModal({
                             onClick={() => handleTeach()}
                             className="w-full py-2.5 px-4 rounded-lg bg-[#eab308] hover:bg-[#facc15] text-[#17201a] font-bold text-xs transition-colors"
                           >
-                            Ensinar {MOVES[activeTm.moveId]?.name} a {activePk.nickname} (consome 1×{' '}
-                            {activeTm.code})
+                            Ensinar {MOVES[activeTm.moveId]?.name} a {activePk.nickname}{' '}
+                            {activeTm.isHm
+                              ? '(HM · uso ilimitado)'
+                              : `(consome 1× ${activeTm.code})`}
                           </button>
                         ) : (
                           <div className="space-y-2">
                             <div className="text-[11px] text-[#c8d1c2]">
                               {activePk.nickname} já possui 4 golpes. Clique no golpe que deseja
-                              substituir (consome 1× {activeTm.code}):
+                              substituir{' '}
+                              {activeTm.isHm
+                                ? '(HM · não é consumida):'
+                                : `(consome 1× ${activeTm.code}):`}
                             </div>
                             <div className="grid grid-cols-2 gap-2">
                               {activePk.moves.map((mId, slotIdx) => {
@@ -915,21 +884,224 @@ export function BagAndTmModal({
                             </div>
                           </div>
                         )}
-
-                        {feedback && (
-                          <div
-                            className={`text-xs font-semibold ${
-                              feedback.ok ? 'text-[#4ade80]' : 'text-[#fca5a5]'
-                            }`}
-                          >
-                            {feedback.text}
-                          </div>
-                        )}
                       </>
-                    )}
+                      );
+                    })()}
                   </div>
                 </div>
               )
+            )}
+
+            {/* CATEGORY 3: POKÉBOLAS */}
+            {category === 'balls' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-[#f6f1e3]">
+                    Estoque de Pokébolas na Mochila
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenPokeMart();
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#2563eb]/25 hover:bg-[#2563eb]/40 border border-[#38bdf8]/40 text-[#bae6fd] text-xs font-semibold transition-colors"
+                  >
+                    Comprar mais no Poké Mart →
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {BALL_ORDER.map((ball) => {
+                    const qty = bagBalls[ball] ?? 0;
+                    const bonus = BALL_BONUS[ball];
+                    return (
+                      <div
+                        key={ball}
+                        className="p-4 rounded-xl bg-[#17231c] border border-white/12 flex flex-col items-center text-center gap-2.5"
+                      >
+                        <div className="w-16 h-16 rounded-xl bg-black/35 border border-white/10 flex items-center justify-center">
+                          <BallSprite ball={ball} size={46} />
+                        </div>
+                        <div>
+                          <div className="font-display font-bold text-sm text-[#f6f1e3]">
+                            {BALL_LABELS[ball]}
+                          </div>
+                          <div className="text-[11px] text-[#9fb09a]">
+                            Taxa de captura ×{bonus.toFixed(1).replace('.', ',')}
+                          </div>
+                        </div>
+                        <div className="px-3 py-1 rounded-lg bg-black/35 border border-[#eab308]/30 font-mono text-sm font-extrabold text-[#facc15] tabular-nums">
+                          ×{qty} na mochila
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* CATEGORY 4: ITENS DE BATALHA (Em breve) */}
+            {category === 'battle_items' && (
+              <div
+                data-testid="bag-battle-items-placeholder"
+                className="h-full min-h-[380px] p-10 rounded-2xl bg-black/25 border border-white/10 flex flex-col items-center justify-center text-center space-y-3"
+              >
+                <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-400/30 flex items-center justify-center text-amber-300">
+                  <Swords className="w-7 h-7" />
+                </div>
+                <h3 className="font-display text-base font-bold text-[#fef3c7]">
+                  Itens de Batalha — Em Breve
+                </h3>
+                <p className="text-xs text-[#aebda8] max-w-md mx-auto leading-relaxed">
+                  Esta seção reunirá itens estratégicos de combate e itens equipáveis (como X Attack,
+                  Focus Sash, Leftovers e Choice Items) que serão introduzidos em atualizações futuras.
+                </p>
+              </div>
+            )}
+
+            {/* CATEGORY 5: PEDRAS DE EVOLUÇÃO */}
+            {category === 'stones' && (
+              <section className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-[#f6f1e3]">
+                    Pedras de Evolução &amp; Pedra do Elo
+                  </div>
+                  <span className="text-[11px] text-[#9fb09a]">
+                    Drop raro de 0,01% ao derrotar Pokémon selvagens do tipo correspondente
+                  </span>
+                </div>
+
+                {pendingStone ? (
+                  <div className="p-4 rounded-xl bg-black/30 border border-[#eab308]/40 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs text-[#f6f1e3]">
+                        <ItemSprite item={pendingStone} size={28} />
+                        <span>
+                          Usar <strong>{EVOLUTION_STONES[pendingStone].name}</strong> (×
+                          {evolutionStones[pendingStone] ?? 0}) em qual Pokémon?
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPendingStone(null)}
+                        className="text-xs text-[#7dd3fc] hover:underline font-semibold"
+                      >
+                        Voltar
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {party.map((pk) => {
+                        const sp = SPECIES_BY_SLUG[pk.speciesSlug];
+                        const canEvolve = sp?.evolution?.stone === pendingStone;
+                        const targetSp = canEvolve
+                          ? SPECIES_BY_SLUG[sp.evolution!.toSlug]
+                          : null;
+                        return (
+                          <button
+                            key={pk.uid}
+                            type="button"
+                            disabled={!canEvolve || (evolutionStones[pendingStone] ?? 0) <= 0}
+                            onClick={() => handleUseStone(pendingStone, pk.uid)}
+                            className="p-3 rounded-lg bg-[#17231c] hover:border-[#eab308] disabled:opacity-45 border border-white/12 flex items-center gap-3 text-left transition-colors"
+                          >
+                            <PokemonSprite
+                              slug={pk.speciesSlug}
+                              isShiny={pk.isShiny}
+                              alt={pk.nickname}
+                              size={36}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold text-[#f6f1e3] truncate">
+                                {pk.nickname} (Nv.{pk.level})
+                              </div>
+                              <div
+                                className={`text-[11px] font-semibold ${
+                                  canEvolve ? 'text-[#facc15]' : 'text-[#8c9d87]'
+                                }`}
+                              >
+                                {canEvolve && targetSp
+                                  ? `Compatível! Evolui para ${targetSp.name}`
+                                  : 'Incompatível'}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {EVOLUTION_STONE_ORDER.map((stoneId) => {
+                      const stone = EVOLUTION_STONES[stoneId];
+                      const qty = evolutionStones[stoneId] ?? 0;
+                      return (
+                        <div
+                          key={stoneId}
+                          data-stone-card={stoneId}
+                          className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
+                            qty > 0
+                              ? 'bg-[#17231c] border-[#eab308]/35'
+                              : 'bg-[#141d17] border-white/10 opacity-75'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-black/30">
+                              <ItemSprite item={stoneId} alt={stone.name} size={34} />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="font-display font-bold text-sm text-[#f6f1e3] truncate">
+                                  {stone.name}
+                                </span>
+                                <span className="font-mono text-xs text-[#facc15] tabular-nums">
+                                  ×{qty}
+                                </span>
+                              </div>
+                              <div className="text-[10px] text-[#aebda8] mt-0.5 leading-snug">
+                                {stone.description}
+                              </div>
+                              <div className="text-[10px] text-emerald-300/80 mt-0.5">
+                                Drop 0,01%: {stone.dropTypes.map((t) => TYPE_LABELS_PT[t]).join(', ')}
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={qty <= 0}
+                            onClick={() => {
+                              setPendingStone(stoneId);
+                              setFeedback(null);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-[#eab308]/20 hover:bg-[#eab308]/35 disabled:opacity-35 border border-[#eab308]/45 text-[#fde047] font-bold text-xs shrink-0 transition-colors"
+                          >
+                            Usar
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* CATEGORY 6: MEGA STONES (Em breve) */}
+            {category === 'mega_stones' && (
+              <div
+                data-testid="bag-mega-stones-placeholder"
+                className="h-full min-h-[380px] p-10 rounded-2xl bg-black/25 border border-white/10 flex flex-col items-center justify-center text-center space-y-3"
+              >
+                <div className="w-14 h-14 rounded-2xl bg-fuchsia-500/15 border border-fuchsia-400/35 flex items-center justify-center text-fuchsia-300">
+                  <Sparkles className="w-7 h-7" />
+                </div>
+                <h3 className="font-display text-base font-bold text-[#fef3c7]">
+                  Mega Stones — Em Breve
+                </h3>
+                <p className="text-xs text-[#aebda8] max-w-md mx-auto leading-relaxed">
+                  As Mega Stones para desencadear a Mega Evolução durante batalhas especiais serão
+                  adicionadas em atualizações futuras e ficarão armazenadas neste compartimento.
+                </p>
+              </div>
             )}
           </div>
         </motion.div>
@@ -939,8 +1111,10 @@ export function BagAndTmModal({
         <BadgeCaseModal
           badges={badges}
           trainerPoints={trainerPoints}
+          gymPoints={gymPoints}
           gymClears={gymClears}
           gymDynamicTeams={gymDynamicTeams}
+          unlockedRegionIds={unlockedRegionIds}
           onClose={() => setShowBadgeCase(false)}
         />
       )}
